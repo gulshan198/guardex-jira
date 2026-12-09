@@ -1,0 +1,11 @@
+A landscape 16:9 design sketch that IS the desktop screen edge to edge. No device frame, no browser chrome, no window bezel, no drop shadow, no presentation mockup, no paper margin, no desk. Flat matte unfinished design sketch, pencil and marker on paper, not photoreal, not glossy, not 3D.
+
+A category-standard sprint board, played straight and at full craft: familiar, calm, dense enough to be a real work board. Palette only: gray canvas #f4f5f7, white cards #ffffff, ink #172b4d, blue accent #0c66e4. Materials: flat gray canvas, white rectangular cards, hairline borders. No neon, no texture, no grain, no souvenir styling, no illustrations, no avatars of people, no photographs.
+
+Layout, left to right, top to bottom, filling the frame:
+1. A slim left rail in slightly darker gray with a small blue mark at the top and a short vertical stack of icon-like squares, all unlabeled.
+2. A slim top bar on the gray field. The only legible words in the entire image are the product name "guardex-jira" at the left of the top bar in ink #172b4d, and the headline "Current sprint" just below or beside it in the same ink. Everything else in the bar is short indistinct horizontal pencil strokes (greeked), plus one small blue accent chip.
+3. The main field is the gray canvas #f4f5f7 divided into four status columns. Each column has a short greeked header stroke and a vertical stack of white #ffffff cards with hairline borders and soft pencil outlines. Cards contain only short indistinct horizontal marker strokes of varying lengths, never readable words, names, dates, prices, or ticket titles. Some cards have a tiny blue #0c66e4 bar or dot as a status accent. Density is real: several cards per column, uneven heights, calm spacing.
+4. One white card is mid-move between the second and third columns, slightly lifted and offset, still flat (no 3D, no gloss), with a faint pencil motion line.
+
+The ONLY readable text anywhere is exactly "guardex-jira" and "Current sprint". All other labels, cards, and names are greeked as short indistinct horizontal strokes. No logos beyond a simple blue square, no people, no dates, no prices.

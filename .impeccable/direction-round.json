@@ -1,0 +1,73 @@
+{
+  "title": "Choose the sprint board's world",
+  "question": "The sprint board is a shop traveler rack. Keep it, take another form, or re-roll.",
+  "options": [
+    {
+      "id": "shop-traveler",
+      "label": "Shop traveler rack",
+      "kicker": "THE ROLL",
+      "lineage": "A factory job docket on the foreman's station rack",
+      "thesis": "The sprint is a rack of job dockets. Moving one to the next station is the status change.",
+      "palette": ["#1f3d32", "#d8c7a1", "#1a1a1a", "#e10600", "#c5ccd1"],
+      "materials": ["manila docket", "carbon ink", "galvanized rail"],
+      "viewport": "The manager's rack fills the screen: station rails, hanging dockets, one docket mid-move. A team member gets the same rack with only their own dockets.",
+      "risk": "Stains, fake handwriting, or souvenir texture turn the rack into a theme laid over a normal board.",
+      "sketch": ".impeccable/sketches/shop-traveler.png"
+    },
+    {
+      "id": "ticket-wallet",
+      "label": "Jet-age ticket wallet",
+      "lineage": "Carbon-copy airline coupons in a paper wallet",
+      "thesis": "Each issue is a carbon coupon. A status change stamps it into the next leg.",
+      "case": "A coupon can carry state, but a job docket is closer to Guardex work, and tearing a ticket is a weaker picture of moving work than hanging a docket on the next station.",
+      "palette": ["#0c2340", "#c8102e", "#f7f4ef", "#5c4b8a"],
+      "materials": ["coupon stock", "carbon numeral", "red stamp"],
+      "viewport": "Tabbed coupons sit one leg per column, carbon figures in fixed boxes, one coupon lifting toward the next leg.",
+      "risk": "The stamp ritual can feel like accounting, and a ticket wallet can look like everyone else's itinerary.",
+      "sketch": ".impeccable/sketches/ticket-wallet.png",
+      "hero": "https://impeccable.style/worlds/cards/vernacular-ephemera-jet-age-ticket-wallet-hero.webp",
+      "board": "https://impeccable.style/worlds/cards/vernacular-ephemera-jet-age-ticket-wallet.webp"
+    },
+    {
+      "id": "timetable-rack",
+      "label": "Timetable slide rack",
+      "lineage": "A 1971 pocket timetable on a lit goldenrod bed",
+      "thesis": "Status columns are raked glass slides. Rank comes from weight and rules, not from bigger type.",
+      "case": "The rack can scan, but Guardex staff do not live with this airline instrument, and a public departure board fights a sprint a team member must not be able to read.",
+      "palette": ["#e2b33c", "#1c1c1c", "#f4ecd8", "#d23c2a", "#1f6b4a"],
+      "materials": ["goldenrod bed", "tinted glass slide", "acetate rule"],
+      "viewport": "Slides lean in one rake across a lit bed. Each slide is a status. Rows are issues at one type size, with a mark in a fixed cell.",
+      "risk": "The lean and the glass can make moving a card feel like graphic design instead of moving work.",
+      "sketch": ".impeccable/sketches/timetable-rack.png",
+      "hero": "https://impeccable.style/worlds/cards/rw-timetable-slide-rack-hero.webp",
+      "board": "https://impeccable.style/worlds/cards/rw-timetable-slide-rack.webp"
+    },
+    {
+      "id": "botanical-folio",
+      "label": "Botanical folio",
+      "lineage": "Plates of one plant, bud to husk, at one scale",
+      "thesis": "Workflow stages are plates of one plant, held at the same scale from bud to husk.",
+      "case": "Fuses poorly because a fixed row of botanical plates cannot hold a changing pile of issues, or a drag between columns, without becoming decoration on an ordinary board.",
+      "palette": ["#f3ead7", "#8a6a45", "#2f6b3a", "#c23a3a", "#5c6166"],
+      "materials": ["cream plate", "sepia rule", "engraved caption"],
+      "viewport": "Five plates share one baseline. Each plate is a stage. Issue marks are small graphite notes, not a pile of cards.",
+      "risk": "The plant becomes the subject, and the sprint disappears.",
+      "sketch": ".impeccable/sketches/botanical-folio.png",
+      "hero": "https://impeccable.style/worlds/cards/editorial-sequence-montage-botanical-folio-season-hero.webp",
+      "board": "https://impeccable.style/worlds/cards/editorial-sequence-montage-botanical-folio-season.webp"
+    }
+  ],
+  "reroll": true,
+  "canon": true,
+  "steer": true,
+  "canonCard": {
+    "label": "The category standard",
+    "lineage": "The sprint board this category already ships",
+    "thesis": "A familiar sprint board: columns, cards, and a direct move, played straight.",
+    "palette": ["#f4f5f7", "#ffffff", "#172b4d", "#0c66e4"],
+    "materials": ["flat gray canvas", "white card", "hairline border"],
+    "viewport": "A left rail, a slim top bar, and status columns of white cards on a gray field. Moving a card is the action.",
+    "risk": "It can be excellent and still be the board every other tool already ships.",
+    "sketch": ".impeccable/sketches/canon.png"
+  }
+}
