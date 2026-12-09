@@ -3,6 +3,7 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import Link from "next/link";
 import { useParams } from "next/navigation";
+import { Check, Plus, Trash2 } from "lucide-react";
 import { useMemo, useState } from "react";
 import { Controller, useForm } from "react-hook-form";
 import { AppShell } from "@/components/app-shell";
@@ -11,18 +12,23 @@ import { EditTaskButton } from "@/components/create-dialogs";
 import { ExpandableHtml } from "@/components/expandable-text";
 import { RichTextEditor, RichTextView } from "@/components/rich-text";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { commentSchema, type CommentValues } from "@/lib/schemas";
 import { UserAvatar } from "@/components/user-avatar";
+import { commentSchema, type CommentValues } from "@/lib/schemas";
 import { stageTone } from "@/lib/stage-tones";
+import { formatDateLabel, priorityTone } from "@/lib/task-meta";
 import {
   canAccessProject,
   canEditTask,
   personName,
+  subtaskProgress,
   useTasks,
   type Attachment,
   type Comment,
+  type Task,
 } from "@/lib/task-store";
+import { cn } from "@/lib/utils";
 
 function formatWhen(iso: string) {
   return new Intl.DateTimeFormat("en", {
@@ -119,6 +125,105 @@ function CommentList({ comments }: { comments: Comment[] }) {
   );
 }
 
+function SubtaskPanel({ task }: { task: Task }) {
+  const { user, addSubtask, toggleSubtask, removeSubtask } = useTasks();
+  const [draft, setDraft] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const editable = canEditTask(user, task);
+  const progress = subtaskProgress(task);
+
+  return (
+    <section className="rounded-xl border border-border bg-card p-5">
+      <div className="flex items-center justify-between gap-3">
+        <h2 className="text-sm font-semibold">Subtasks</h2>
+        {progress ? (
+          <p className="text-xs font-medium text-muted-foreground">
+            {progress.done}/{progress.total} done
+          </p>
+        ) : null}
+      </div>
+      {progress ? (
+        <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-muted">
+          <div
+            className="h-full rounded-full bg-primary transition-[width] duration-300"
+            style={{ width: `${(progress.done / progress.total) * 100}%` }}
+          />
+        </div>
+      ) : null}
+      <ul className="mt-4 grid gap-2">
+        {task.subtasks.length === 0 ? (
+          <li className="text-sm text-muted-foreground">No subtasks yet. Track checklist items here.</li>
+        ) : (
+          task.subtasks.map((sub) => (
+            <li
+              key={sub.id}
+              className="flex items-center gap-2 rounded-lg border border-border bg-background px-3 py-2"
+            >
+              <button
+                type="button"
+                disabled={!editable}
+                onClick={() => toggleSubtask(task.id, sub.id)}
+                className={cn(
+                  "inline-flex size-5 shrink-0 items-center justify-center rounded border",
+                  sub.done
+                    ? "border-primary bg-primary text-primary-foreground"
+                    : "border-input bg-card text-transparent",
+                )}
+                aria-label={sub.done ? "Mark incomplete" : "Mark complete"}
+              >
+                <Check className="size-3" />
+              </button>
+              <span className={cn("min-w-0 flex-1 text-sm", sub.done && "text-muted-foreground line-through")}>
+                {sub.title}
+              </span>
+              {editable ? (
+                <button
+                  type="button"
+                  onClick={() => removeSubtask(task.id, sub.id)}
+                  className="rounded p-1 text-muted-foreground hover:text-destructive"
+                  aria-label="Remove subtask"
+                >
+                  <Trash2 className="size-3.5" />
+                </button>
+              ) : null}
+            </li>
+          ))
+        )}
+      </ul>
+      {editable ? (
+        <form
+          className="mt-4 flex gap-2"
+          onSubmit={(event) => {
+            event.preventDefault();
+            const message = addSubtask(task.id, draft);
+            if (message) {
+              setError(message);
+              return;
+            }
+            setDraft("");
+            setError(null);
+          }}
+        >
+          <Input
+            value={draft}
+            onChange={(event) => setDraft(event.target.value)}
+            placeholder="Add a subtask"
+            className="flex-1"
+          />
+          <Button type="submit" size="sm" disabled={!draft.trim()}>
+            <Plus className="size-3.5" />
+            Add
+          </Button>
+        </form>
+      ) : null}
+      {error ? <p className="mt-2 text-sm text-destructive">{error}</p> : null}
+      {progress && progress.done === progress.total ? (
+        <p className="mt-3 text-xs text-muted-foreground">All subtasks done — this task moves to Done.</p>
+      ) : null}
+    </section>
+  );
+}
+
 export function TaskPage() {
   const params = useParams<{ id: string }>();
   const id = Array.isArray(params.id) ? params.id[0] : params.id;
@@ -177,12 +282,14 @@ export function TaskPage() {
         </ol>
       </div>
 
-      <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_18rem]">
+      <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_16rem]">
         <div className="grid min-w-0 gap-6">
           <section className="rounded-xl border border-border bg-card p-5">
             <h2 className="text-sm font-semibold">Description</h2>
             <ExpandableHtml html={task.description} className="mt-2" />
           </section>
+
+          <SubtaskPanel task={task} />
 
           <section className="rounded-xl border border-border bg-card p-5">
             <h2 className="text-sm font-semibold">Attachments</h2>
@@ -209,26 +316,64 @@ export function TaskPage() {
           </section>
         </div>
 
-        <aside className="grid gap-4 rounded-xl border border-border bg-card p-5">
+        <aside className="grid gap-4 rounded-xl border border-border bg-card p-4 text-sm">
           <div>
-            <p className="text-xs font-medium text-muted-foreground">Project</p>
-            <Link href={`/projects/${project.id}`} className="mt-1 block text-sm font-medium text-primary">
+            <p className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">Project</p>
+            <Link href={`/projects/${project.id}`} className="mt-1 block font-medium text-primary">
               {project.name}
             </Link>
           </div>
           <div>
-            <p className="text-xs font-medium text-muted-foreground">Assignee</p>
+            <p className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">Assignee</p>
             <div className="mt-1.5">
               <UserAvatar userId={task.assigneeId} size="md" />
             </div>
           </div>
           <div>
-            <p className="text-xs font-medium text-muted-foreground">Stage</p>
-            <p className="mt-2">
+            <p className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">Priority</p>
+            <p className="mt-1.5">
+              <span className={cn("rounded-full px-2.5 py-1 text-xs font-semibold capitalize", priorityTone[task.priority])}>
+                {task.priority}
+              </span>
+            </p>
+          </div>
+          <div>
+            <p className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">Stage</p>
+            <p className="mt-1.5">
               <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${stageTone(Math.max(0, stageIndex))}`}>
                 {project.stages.find((stage) => stage.id === task.stageId)?.name ?? "Unknown"}
               </span>
             </p>
+          </div>
+          <div>
+            <p className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">Tags</p>
+            <div className="mt-1.5 flex flex-wrap gap-1">
+              {task.tags.length === 0 ? (
+                <span className="text-muted-foreground">—</span>
+              ) : (
+                task.tags.map((tag) => (
+                  <span key={tag} className="rounded-full bg-muted px-2 py-0.5 text-[11px] font-medium text-muted-foreground">
+                    {tag}
+                  </span>
+                ))
+              )}
+            </div>
+          </div>
+          <div className="grid gap-3 border-t border-border pt-3">
+            <div>
+              <p className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">Start</p>
+              <p className="mt-1 font-medium">{formatDateLabel(task.startDate)}</p>
+            </div>
+            <div>
+              <p className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">Should complete by</p>
+              <p className="mt-1 font-medium">{formatDateLabel(task.dueDate)}</p>
+            </div>
+            <div>
+              <p className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">Actually completed</p>
+              <p className="mt-1 font-medium">
+                {task.completedAt ? formatWhen(task.completedAt) : "—"}
+              </p>
+            </div>
           </div>
         </aside>
       </div>

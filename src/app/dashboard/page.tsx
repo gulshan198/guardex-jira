@@ -12,6 +12,7 @@ import { AppShell } from "@/components/app-shell";
 import { CreateProjectButton, CreateTaskButton } from "@/components/create-dialogs";
 import { ClampedText } from "@/components/expandable-text";
 import { AvatarGroup, UserAvatar } from "@/components/user-avatar";
+import { formatDateLabel } from "@/lib/task-meta";
 import { canAccessProject, stageName, useTasks } from "@/lib/task-store";
 import { stripHtml } from "@/lib/schemas";
 
@@ -160,6 +161,7 @@ export default function DashboardPage() {
                       </div>
                       <p className="mt-1 text-xs text-muted-foreground">
                         {project?.name} · {stageName(project, task.stageId)}
+                        {task.dueDate ? ` · due ${formatDateLabel(task.dueDate)}` : ""}
                       </p>
                       <ClampedText text={stripHtml(task.description)} max={90} className="mt-1" />
                     </Link>

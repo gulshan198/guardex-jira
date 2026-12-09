@@ -32,6 +32,8 @@ import {
 import { projectSchema, taskSchema, type ProjectValues, type TaskValues } from "@/lib/schemas";
 import {
   canAccessProject,
+  PRIORITY_OPTIONS,
+  TAG_OPTIONS,
   users,
   useTasks,
   type Attachment,
@@ -39,6 +41,7 @@ import {
   type Stage,
   type Task,
 } from "@/lib/task-store";
+import { cn } from "@/lib/utils";
 
 const defaultStages = [
   { name: "To do" },
@@ -314,10 +317,15 @@ function TaskFormDialog({
       projectId: defaultProjectId,
       assigneeId: task?.assigneeId ?? user?.id ?? "",
       stageId: task?.stageId ?? defaultProject?.stages[0]?.id ?? "",
+      priority: task?.priority ?? "medium",
+      tags: task?.tags ?? [],
+      startDate: task?.startDate ?? "",
+      dueDate: task?.dueDate ?? "",
     },
   });
 
   const chosenProjectId = form.watch("projectId");
+  const selectedTags = form.watch("tags");
   const project = visible.find((item) => item.id === chosenProjectId) ?? visible[0];
   const people = users.filter(
     (person) => project && (project.memberIds.includes(person.id) || project.leadId === person.id),
@@ -332,6 +340,10 @@ function TaskFormDialog({
       projectId: values.projectId,
       assigneeId: user.role === "member" ? user.id : values.assigneeId,
       stageId: values.stageId,
+      priority: values.priority,
+      tags: values.tags,
+      startDate: values.startDate || null,
+      dueDate: values.dueDate || null,
       attachments,
     };
     const message = task ? updateTask(task.id, payload) : createTask(payload);
@@ -473,6 +485,65 @@ function TaskFormDialog({
         ) : (
           <p className="text-sm">Assigned to {user.name}</p>
         )}
+        <div className="grid gap-1.5">
+          <Label htmlFor="task-priority">Priority</Label>
+          <Controller
+            control={form.control}
+            name="priority"
+            render={({ field }) => (
+              <Select value={field.value} onValueChange={field.onChange}>
+                <SelectTrigger id="task-priority">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {PRIORITY_OPTIONS.map((priority) => (
+                    <SelectItem key={priority} value={priority}>
+                      {priority.charAt(0).toUpperCase() + priority.slice(1)}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            )}
+          />
+        </div>
+        <div className="grid gap-1.5">
+          <Label>Tags</Label>
+          <div className="flex flex-wrap gap-1.5">
+            {TAG_OPTIONS.map((tag) => {
+              const active = selectedTags.includes(tag);
+              return (
+                <button
+                  key={tag}
+                  type="button"
+                  onClick={() => {
+                    const next = active
+                      ? selectedTags.filter((item) => item !== tag)
+                      : [...selectedTags, tag];
+                    form.setValue("tags", next, { shouldValidate: true });
+                  }}
+                  className={cn(
+                    "rounded-full border px-2.5 py-1 text-xs font-medium transition-colors",
+                    active
+                      ? "border-primary bg-primary/10 text-primary"
+                      : "border-border bg-background text-muted-foreground hover:text-foreground",
+                  )}
+                >
+                  {tag}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <div className="grid gap-1.5">
+            <Label htmlFor="task-start">Start date</Label>
+            <Input id="task-start" type="date" {...form.register("startDate")} />
+          </div>
+          <div className="grid gap-1.5">
+            <Label htmlFor="task-due">Should complete by</Label>
+            <Input id="task-due" type="date" {...form.register("dueDate")} />
+          </div>
+        </div>
         <div className="grid gap-1.5">
           <Label>Attachments</Label>
           <AttachmentList attachments={attachments} onChange={setAttachments} />

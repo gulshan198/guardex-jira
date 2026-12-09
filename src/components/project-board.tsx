@@ -2,12 +2,14 @@
 
 import Link from "next/link";
 import { useParams } from "next/navigation";
-import { CalendarClock, CalendarPlus, UserRound, Users } from "lucide-react";
+import { useState } from "react";
 import { AppShell } from "@/components/app-shell";
 import { CreateTaskButton, EditProjectButton } from "@/components/create-dialogs";
 import { ExpandableHtml } from "@/components/expandable-text";
 import { KanbanBoard } from "@/components/kanban-board";
+import { TaskTable } from "@/components/task-table";
 import { AvatarGroup, UserAvatar } from "@/components/user-avatar";
+import { ViewToggle, type BoardView } from "@/components/view-toggle";
 import { stageTone } from "@/lib/stage-tones";
 import { canAccessProject, useTasks } from "@/lib/task-store";
 
@@ -16,8 +18,6 @@ function formatWhen(iso: string) {
     month: "short",
     day: "numeric",
     year: "numeric",
-    hour: "numeric",
-    minute: "2-digit",
   }).format(new Date(iso));
 }
 
@@ -25,6 +25,7 @@ export function ProjectBoard() {
   const params = useParams<{ id: string }>();
   const id = Array.isArray(params.id) ? params.id[0] : params.id;
   const { user, projects, tasks, moveTask } = useTasks();
+  const [view, setView] = useState<BoardView>("table");
   const project = projects.find((item) => item.id === id);
 
   if (!project || !canAccessProject(user, project)) {
@@ -55,79 +56,79 @@ export function ProjectBoard() {
         </div>
       }
     >
-      <div className="mb-6 grid gap-4 lg:grid-cols-[minmax(0,1fr)_18rem]">
-        <section className="rounded-xl border border-border bg-card p-5">
-          <h2 className="text-sm font-semibold">About</h2>
-          <ExpandableHtml html={project.description} className="mt-3" />
-          <div className="mt-4 flex flex-wrap gap-2">
-            {project.stages.map((stage, index) => (
-              <span
-                key={stage.id}
-                className={`rounded-full px-2.5 py-1 text-xs font-semibold ${stageTone(index)}`}
-              >
-                {stage.name}
-              </span>
-            ))}
+      <section className="mb-5 rounded-xl border border-border bg-card p-4 sm:p-5">
+        <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
+          <div className="min-w-0 flex-1">
+            <h2 className="text-sm font-semibold">About</h2>
+            <ExpandableHtml html={project.description} className="mt-2" />
+            <div className="mt-3 flex flex-wrap gap-1.5">
+              {project.stages.map((stage, index) => (
+                <span
+                  key={stage.id}
+                  className={`rounded-full px-2.5 py-1 text-xs font-semibold ${stageTone(index)}`}
+                >
+                  {stage.name}
+                </span>
+              ))}
+            </div>
           </div>
-        </section>
 
-        <aside className="grid gap-3 rounded-xl border border-border bg-card p-5 text-sm">
-          <div className="flex items-center gap-3">
-            <UserRound className="size-4 shrink-0 text-primary" />
-            <div className="min-w-0">
-              <p className="text-xs font-medium text-muted-foreground">Managed by</p>
-              <div className="mt-1.5">
-                <UserAvatar userId={project.leadId} size="md" />
+          <div className="grid shrink-0 gap-x-6 gap-y-3 text-sm sm:grid-cols-2 lg:w-[22rem]">
+            <div className="flex items-center gap-2.5">
+              <div className="min-w-0">
+                <p className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">Lead</p>
+                <div className="mt-1">
+                  <UserAvatar userId={project.leadId} size="sm" />
+                </div>
               </div>
             </div>
-          </div>
-          <div className="flex items-center gap-3">
-            <UserRound className="size-4 shrink-0 text-primary" />
-            <div className="min-w-0">
-              <p className="text-xs font-medium text-muted-foreground">Created by</p>
-              <div className="mt-1.5">
-                <UserAvatar userId={project.createdById} size="md" />
+            <div className="flex items-center gap-2.5">
+              <div className="min-w-0">
+                <p className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">Created by</p>
+                <div className="mt-1">
+                  <UserAvatar userId={project.createdById} size="sm" />
+                </div>
               </div>
             </div>
-          </div>
-          <div className="flex gap-3">
-            <CalendarPlus className="mt-0.5 size-4 shrink-0 text-primary" />
             <div>
-              <p className="text-xs font-medium text-muted-foreground">Created</p>
-              <p className="mt-0.5 font-medium">{formatWhen(project.createdAt)}</p>
+              <p className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">Created</p>
+              <p className="mt-1 font-medium">{formatWhen(project.createdAt)}</p>
             </div>
-          </div>
-          <div className="flex gap-3">
-            <CalendarClock className="mt-0.5 size-4 shrink-0 text-primary" />
             <div>
-              <p className="text-xs font-medium text-muted-foreground">Last updated</p>
-              <p className="mt-0.5 font-medium">{formatWhen(project.updatedAt)}</p>
+              <p className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">Updated</p>
+              <p className="mt-1 font-medium">{formatWhen(project.updatedAt)}</p>
             </div>
-          </div>
-          <div className="flex items-center gap-3">
-            <Users className="size-4 shrink-0 text-primary" />
-            <div className="min-w-0">
-              <p className="text-xs font-medium text-muted-foreground">Access</p>
-              <div className="mt-1.5">
-                <AvatarGroup userIds={project.memberIds} size="md" />
+            <div className="sm:col-span-2">
+              <p className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">Access</p>
+              <div className="mt-1.5 flex flex-wrap items-center gap-3">
+                <AvatarGroup userIds={project.memberIds} size="sm" />
+                <span className="text-xs text-muted-foreground">
+                  {scoped.length} task{scoped.length === 1 ? "" : "s"}
+                </span>
               </div>
             </div>
           </div>
-          <p className="border-t border-border pt-3 text-xs text-muted-foreground">
-            {scoped.length} task{scoped.length === 1 ? "" : "s"} on this board
-          </p>
-        </aside>
+        </div>
+      </section>
+
+      <div className="mb-4 flex items-center justify-between gap-3">
+        <h2 className="text-sm font-semibold">Work</h2>
+        <ViewToggle value={view} onChange={setView} />
       </div>
 
-      <KanbanBoard
-        tasks={scoped}
-        projects={projects}
-        showProject={false}
-        columns={project.stages.map((stage) => ({ id: stage.id, label: stage.name }))}
-        columnId={(task) => task.stageId}
-        onMove={moveTask}
-        onStage={moveTask}
-      />
+      {view === "table" ? (
+        <TaskTable tasks={scoped} projects={projects} showProject={false} />
+      ) : (
+        <KanbanBoard
+          tasks={scoped}
+          projects={projects}
+          showProject={false}
+          columns={project.stages.map((stage) => ({ id: stage.id, label: stage.name }))}
+          columnId={(task) => task.stageId}
+          onMove={moveTask}
+          onStage={moveTask}
+        />
+      )}
     </AppShell>
   );
 }

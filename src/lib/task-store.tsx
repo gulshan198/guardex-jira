@@ -9,6 +9,7 @@ import {
 } from "react";
 
 export type Role = "manager" | "member";
+export type Priority = "low" | "medium" | "high" | "urgent";
 
 export type User = {
   id: string;
@@ -54,6 +55,12 @@ export type Comment = {
   attachments: Attachment[];
 };
 
+export type Subtask = {
+  id: string;
+  title: string;
+  done: boolean;
+};
+
 export type Task = {
   id: string;
   title: string;
@@ -61,9 +68,28 @@ export type Task = {
   projectId: string;
   assigneeId: string;
   stageId: string;
+  priority: Priority;
+  tags: string[];
+  startDate: string | null;
+  dueDate: string | null;
+  completedAt: string | null;
+  subtasks: Subtask[];
   attachments: Attachment[];
   comments: Comment[];
 };
+
+export const TAG_OPTIONS = [
+  "nextjs",
+  "nodejs",
+  "ai",
+  "ops",
+  "camera",
+  "alerts",
+  "frontend",
+  "backend",
+] as const;
+
+export const PRIORITY_OPTIONS: Priority[] = ["low", "medium", "high", "urgent"];
 
 export const users: User[] = [
   { id: "asha", name: "Asha Mehta", email: "asha@guardex.sample", role: "manager" },
@@ -133,6 +159,15 @@ const seedTasks: Task[] = [
     projectId: "site-onboarding",
     assigneeId: "rohan",
     stageId: "todo",
+    priority: "high",
+    tags: ["ops", "camera"],
+    startDate: "2026-12-01",
+    dueDate: "2026-12-10",
+    completedAt: null,
+    subtasks: [
+      { id: "st1", title: "Confirm gate hours", done: false },
+      { id: "st2", title: "Note three shift windows", done: false },
+    ],
     attachments: [],
     comments: [
       {
@@ -152,6 +187,15 @@ const seedTasks: Task[] = [
     projectId: "site-onboarding",
     assigneeId: "meera",
     stageId: "progress",
+    priority: "medium",
+    tags: ["camera", "frontend"],
+    startDate: "2026-12-03",
+    dueDate: "2026-12-12",
+    completedAt: null,
+    subtasks: [
+      { id: "st3", title: "Map lobby cameras", done: true },
+      { id: "st4", title: "Map warehouse cameras", done: false },
+    ],
     attachments: [],
     comments: [],
   },
@@ -162,6 +206,15 @@ const seedTasks: Task[] = [
     projectId: "site-onboarding",
     assigneeId: "asha",
     stageId: "done",
+    priority: "urgent",
+    tags: ["nextjs", "frontend"],
+    startDate: "2026-11-28",
+    dueDate: "2026-12-05",
+    completedAt: "2026-12-04T10:00:00.000Z",
+    subtasks: [
+      { id: "st5", title: "Reset sample password", done: true },
+      { id: "st6", title: "Verify project selected", done: true },
+    ],
     attachments: [],
     comments: [],
   },
@@ -172,6 +225,12 @@ const seedTasks: Task[] = [
     projectId: "alert-delivery",
     assigneeId: "meera",
     stageId: "todo",
+    priority: "medium",
+    tags: ["alerts", "ops"],
+    startDate: "2026-12-02",
+    dueDate: "2026-12-14",
+    completedAt: null,
+    subtasks: [],
     attachments: [],
     comments: [],
   },
@@ -182,6 +241,12 @@ const seedTasks: Task[] = [
     projectId: "alert-delivery",
     assigneeId: "meera",
     stageId: "progress",
+    priority: "high",
+    tags: ["alerts", "nodejs", "backend"],
+    startDate: "2026-12-06",
+    dueDate: "2026-12-09",
+    completedAt: null,
+    subtasks: [{ id: "st7", title: "Capture bounce reason", done: true }],
     attachments: [],
     comments: [],
   },
@@ -192,6 +257,12 @@ const seedTasks: Task[] = [
     projectId: "alert-delivery",
     assigneeId: "asha",
     stageId: "done",
+    priority: "low",
+    tags: ["alerts", "ai"],
+    startDate: "2026-11-30",
+    dueDate: "2026-12-03",
+    completedAt: "2026-12-02T18:20:00.000Z",
+    subtasks: [],
     attachments: [],
     comments: [],
   },
@@ -202,6 +273,12 @@ const seedTasks: Task[] = [
     projectId: "shift-reports",
     assigneeId: "rohan",
     stageId: "todo",
+    priority: "medium",
+    tags: ["ops"],
+    startDate: "2026-12-08",
+    dueDate: "2026-12-11",
+    completedAt: null,
+    subtasks: [],
     attachments: [],
     comments: [],
   },
@@ -212,6 +289,15 @@ const seedTasks: Task[] = [
     projectId: "shift-reports",
     assigneeId: "rohan",
     stageId: "progress",
+    priority: "high",
+    tags: ["ops", "ai"],
+    startDate: "2026-12-07",
+    dueDate: "2026-12-10",
+    completedAt: null,
+    subtasks: [
+      { id: "st8", title: "Pull morning roster", done: true },
+      { id: "st9", title: "Compare live count", done: false },
+    ],
     attachments: [],
     comments: [],
   },
@@ -222,6 +308,12 @@ const seedTasks: Task[] = [
     projectId: "shift-reports",
     assigneeId: "asha",
     stageId: "done",
+    priority: "low",
+    tags: ["backend", "nodejs"],
+    startDate: "2026-11-25",
+    dueDate: "2026-12-01",
+    completedAt: "2026-11-30T15:00:00.000Z",
+    subtasks: [],
     attachments: [],
     comments: [],
   },
@@ -246,6 +338,10 @@ export type TaskInput = {
   projectId: string;
   assigneeId?: string;
   stageId?: string;
+  priority?: Priority;
+  tags?: string[];
+  startDate?: string | null;
+  dueDate?: string | null;
   attachments: Attachment[];
 };
 
@@ -267,6 +363,9 @@ type Store = {
   updateTask: (id: string, input: TaskInput) => string | null;
   moveTask: (id: string, stageId: string) => void;
   addComment: (taskId: string, input: CommentInput) => string | null;
+  addSubtask: (taskId: string, title: string) => string | null;
+  toggleSubtask: (taskId: string, subtaskId: string) => string | null;
+  removeSubtask: (taskId: string, subtaskId: string) => string | null;
 };
 
 const TaskContext = createContext<Store | null>(null);
@@ -279,6 +378,14 @@ function hasAccess(user: User, project: Project) {
 export function canAccessProject(user: User | null, project: Project) {
   if (!user) return false;
   return hasAccess(user, project);
+}
+
+export function doneStageId(project: Project) {
+  return project.stages[project.stages.length - 1]?.id ?? null;
+}
+
+export function isDoneStage(project: Project, stageId: string) {
+  return doneStageId(project) === stageId;
 }
 
 function normalizeStages(stages: StageInput[], stamp: number): Stage[] | string {
@@ -300,6 +407,26 @@ function resolveMembers(leadId: string, memberIds: string[]): { ok: true; lead: 
     lead,
     memberIds: [...new Set([lead.id, ...memberIds])].filter((id) => users.some((person) => person.id === id)),
   };
+}
+
+function withStageCompletion(task: Task, project: Project | undefined, stageId: string): Task {
+  if (!project) return { ...task, stageId };
+  const done = isDoneStage(project, stageId);
+  return {
+    ...task,
+    stageId,
+    completedAt: done ? task.completedAt ?? new Date().toISOString() : null,
+  };
+}
+
+function maybeCompleteFromSubtasks(task: Task, project: Project | undefined): Task {
+  if (!project || task.subtasks.length === 0) return task;
+  if (!task.subtasks.every((item) => item.done)) return task;
+  const doneId = doneStageId(project);
+  if (!doneId || task.stageId === doneId) {
+    return { ...task, completedAt: task.completedAt ?? new Date().toISOString() };
+  }
+  return withStageCompletion(task, project, doneId);
 }
 
 export function TaskProvider({ children }: { children: ReactNode }) {
@@ -402,17 +529,29 @@ export function TaskProvider({ children }: { children: ReactNode }) {
             ? input.stageId
             : project.stages[0]?.id;
         if (!stageId) return "This project has no stages.";
+        const priority = input.priority ?? "medium";
+        const tags = [...new Set((input.tags ?? []).map((tag) => tag.trim().toLowerCase()).filter(Boolean))];
         setTasks((prev) => [
-          {
-            id: `task-${Date.now()}`,
-            title,
-            description: input.description,
-            projectId: project.id,
-            assigneeId,
+          withStageCompletion(
+            {
+              id: `task-${Date.now()}`,
+              title,
+              description: input.description,
+              projectId: project.id,
+              assigneeId,
+              stageId,
+              priority,
+              tags,
+              startDate: input.startDate || null,
+              dueDate: input.dueDate || null,
+              completedAt: null,
+              subtasks: [],
+              attachments: input.attachments,
+              comments: [],
+            },
+            project,
             stageId,
-            attachments: input.attachments,
-            comments: [],
-          },
+          ),
           ...prev,
         ]);
         return null;
@@ -448,20 +587,27 @@ export function TaskProvider({ children }: { children: ReactNode }) {
               : project.stages[0]?.id;
         }
         if (!stageId) return "This project has no stages.";
+        const tags = [...new Set((input.tags ?? existing.tags).map((tag) => tag.trim().toLowerCase()).filter(Boolean))];
         setTasks((prev) =>
-          prev.map((task) =>
-            task.id === id
-              ? {
-                  ...task,
-                  title,
-                  description: input.description,
-                  projectId: project.id,
-                  assigneeId,
-                  stageId,
-                  attachments: input.attachments,
-                }
-              : task,
-          ),
+          prev.map((task) => {
+            if (task.id !== id) return task;
+            return withStageCompletion(
+              {
+                ...task,
+                title,
+                description: input.description,
+                projectId: project.id,
+                assigneeId,
+                priority: input.priority ?? task.priority,
+                tags,
+                startDate: input.startDate !== undefined ? input.startDate || null : task.startDate,
+                dueDate: input.dueDate !== undefined ? input.dueDate || null : task.dueDate,
+                attachments: input.attachments,
+              },
+              project,
+              stageId!,
+            );
+          }),
         );
         return null;
       },
@@ -471,7 +617,7 @@ export function TaskProvider({ children }: { children: ReactNode }) {
             if (task.id !== id) return task;
             const project = projects.find((item) => item.id === task.projectId);
             if (!project?.stages.some((stage) => stage.id === stageId)) return task;
-            return { ...task, stageId };
+            return withStageCompletion(task, project, stageId);
           }),
         );
       },
@@ -493,6 +639,56 @@ export function TaskProvider({ children }: { children: ReactNode }) {
         };
         setTasks((prev) =>
           prev.map((item) => (item.id === taskId ? { ...item, comments: [...item.comments, comment] } : item)),
+        );
+        return null;
+      },
+      addSubtask(taskId, title) {
+        if (!user) return "Sign in first.";
+        const text = title.trim();
+        if (!text) return "Give the subtask a title.";
+        const task = tasks.find((item) => item.id === taskId);
+        const project = projects.find((item) => item.id === task?.projectId);
+        if (!task || !project || !hasAccess(user, project)) return "You cannot edit this task.";
+        setTasks((prev) =>
+          prev.map((item) =>
+            item.id === taskId
+              ? {
+                  ...item,
+                  subtasks: [...item.subtasks, { id: `sub-${Date.now()}`, title: text, done: false }],
+                }
+              : item,
+          ),
+        );
+        return null;
+      },
+      toggleSubtask(taskId, subtaskId) {
+        if (!user) return "Sign in first.";
+        const task = tasks.find((item) => item.id === taskId);
+        const project = projects.find((item) => item.id === task?.projectId);
+        if (!task || !project || !hasAccess(user, project)) return "You cannot edit this task.";
+        setTasks((prev) =>
+          prev.map((item) => {
+            if (item.id !== taskId) return item;
+            const next = {
+              ...item,
+              subtasks: item.subtasks.map((sub) => (sub.id === subtaskId ? { ...sub, done: !sub.done } : sub)),
+            };
+            return maybeCompleteFromSubtasks(next, project);
+          }),
+        );
+        return null;
+      },
+      removeSubtask(taskId, subtaskId) {
+        if (!user) return "Sign in first.";
+        const task = tasks.find((item) => item.id === taskId);
+        const project = projects.find((item) => item.id === task?.projectId);
+        if (!task || !project || !hasAccess(user, project)) return "You cannot edit this task.";
+        setTasks((prev) =>
+          prev.map((item) => {
+            if (item.id !== taskId) return item;
+            const next = { ...item, subtasks: item.subtasks.filter((sub) => sub.id !== subtaskId) };
+            return maybeCompleteFromSubtasks(next, project);
+          }),
         );
         return null;
       },
@@ -520,4 +716,10 @@ export function canEditTask(user: User | null, task: Task) {
   if (!user) return false;
   if (user.role === "manager") return true;
   return task.assigneeId === user.id;
+}
+
+export function subtaskProgress(task: Task) {
+  if (task.subtasks.length === 0) return null;
+  const done = task.subtasks.filter((item) => item.done).length;
+  return { done, total: task.subtasks.length };
 }

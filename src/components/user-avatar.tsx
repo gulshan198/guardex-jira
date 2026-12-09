@@ -1,5 +1,6 @@
 "use client";
 
+import { motion } from "motion/react";
 import type { CSSProperties } from "react";
 import { users, type User } from "@/lib/task-store";
 import { cn } from "@/lib/utils";
@@ -55,7 +56,7 @@ export function UserAvatar({
       <span
         style={style}
         className={cn(
-          "avatar-chip inline-flex shrink-0 items-center justify-center rounded-full bg-muted font-semibold text-muted-foreground ring-2 ring-background",
+          "inline-flex shrink-0 items-center justify-center rounded-full bg-muted font-semibold text-muted-foreground ring-2 ring-background",
           sizeClass[size],
           className,
         )}
@@ -68,13 +69,15 @@ export function UserAvatar({
   const color = avatarColor(person.id || person.name);
 
   return (
-    <span
+    <motion.span
       style={{
         ...style,
         ...(person.avatarUrl ? undefined : { backgroundColor: color.bg, color: color.fg }),
       }}
+      whileHover={{ y: -4, zIndex: 50 }}
+      transition={{ type: "spring", stiffness: 420, damping: 28 }}
       className={cn(
-        "avatar-chip relative inline-flex shrink-0 items-center justify-center rounded-full font-semibold ring-2 ring-background",
+        "group relative inline-flex shrink-0 items-center justify-center rounded-full font-semibold ring-2 ring-background",
         sizeClass[size],
         className,
       )}
@@ -89,13 +92,16 @@ export function UserAvatar({
         )}
       </span>
       <span className="sr-only">{person.name}</span>
-      <span className="avatar-tooltip pointer-events-none absolute bottom-[calc(100%+6px)] left-1/2 z-50">
+      <span className="pointer-events-none absolute bottom-[calc(100%+6px)] left-1/2 z-50 -translate-x-1/2 translate-y-1.5 opacity-0 transition-[opacity,transform] duration-160 group-hover:translate-y-0 group-hover:opacity-100">
         <span className="relative block whitespace-nowrap rounded-md bg-white px-2.5 py-1 text-[12px] font-medium text-zinc-900 shadow-[0_8px_20px_-8px_rgba(0,0,0,0.45)]">
           {person.name}
-          <span className="avatar-tooltip-arrow" aria-hidden="true" />
+          <span
+            aria-hidden="true"
+            className="absolute top-[calc(100%-4px)] left-1/2 size-2 -ml-1 rotate-45 bg-white"
+          />
         </span>
       </span>
-    </span>
+    </motion.span>
   );
 }
 
@@ -115,28 +121,34 @@ export function AvatarGroup({
   const rest = unique.length - shown.length;
 
   return (
-    <div className={cn("avatar-group inline-flex items-center", className)}>
-      <div className="avatar-stack flex items-center">
+    <div className={cn("inline-flex items-center overflow-visible", className)}>
+      <div className="flex items-center overflow-visible" style={{ gap: 0 }}>
         {shown.map((id, index) => (
-          <UserAvatar
+          <motion.span
             key={id}
-            userId={id}
-            size={size}
-            className="avatar-stack-item"
-            style={{ zIndex: shown.length - index, animationDelay: `${index * 45}ms` }}
-          />
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            transition={{ delay: index * 0.045, duration: 0.22 }}
+            className={cn(index > 0 && "-ml-[0.55rem]")}
+            style={{ zIndex: shown.length - index }}
+          >
+            <UserAvatar userId={id} size={size} />
+          </motion.span>
         ))}
         {rest > 0 ? (
-          <span
-            style={{ zIndex: 0, animationDelay: `${shown.length * 45}ms` }}
+          <motion.span
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            transition={{ delay: shown.length * 0.045, duration: 0.22 }}
+            style={{ zIndex: 0 }}
             className={cn(
-              "avatar-chip avatar-stack-item inline-flex shrink-0 items-center justify-center rounded-full bg-zinc-700 font-semibold text-white ring-2 ring-background",
+              "-ml-[0.55rem] inline-flex shrink-0 items-center justify-center rounded-full bg-zinc-700 font-semibold text-white ring-2 ring-background",
               sizeClass[size],
             )}
             title={`${rest} more`}
           >
             +{rest}
-          </span>
+          </motion.span>
         ) : null}
       </div>
     </div>

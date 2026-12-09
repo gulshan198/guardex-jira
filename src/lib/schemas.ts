@@ -41,6 +41,10 @@ export const taskSchema = z.object({
   projectId: z.string().min(1, "Choose a project."),
   assigneeId: z.string().optional(),
   stageId: z.string().min(1, "Choose a stage."),
+  priority: z.enum(["low", "medium", "high", "urgent"]),
+  tags: z.array(z.string()),
+  startDate: z.string().optional().nullable(),
+  dueDate: z.string().optional().nullable(),
 });
 
 export const commentSchema = z.object({
