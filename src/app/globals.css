@@ -25,6 +25,8 @@
   --todo-foreground: #c42336;
   --progress: #fffbeb;
   --progress-foreground: #92400e;
+  --review: #eff6ff;
+  --review-foreground: #1d4ed8;
   --done: #f0fdf4;
   --done-foreground: #166534;
   color-scheme: light;
@@ -54,6 +56,8 @@
   --todo-foreground: #ffb3bd;
   --progress: #3a2e14;
   --progress-foreground: #fcd34d;
+  --review: #172554;
+  --review-foreground: #93c5fd;
   --done: #14301f;
   --done-foreground: #86efac;
   color-scheme: dark;
@@ -83,6 +87,8 @@
   --color-todo-foreground: var(--todo-foreground);
   --color-progress: var(--progress);
   --color-progress-foreground: var(--progress-foreground);
+  --color-review: var(--review);
+  --color-review-foreground: var(--review-foreground);
   --color-done: var(--done);
   --color-done-foreground: var(--done-foreground);
   --font-sans: var(--font-geist-sans);

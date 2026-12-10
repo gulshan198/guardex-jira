@@ -6,7 +6,7 @@ import { CreateProjectButton } from "@/components/create-dialogs";
 import { ClampedText } from "@/components/expandable-text";
 import { AvatarGroup } from "@/components/user-avatar";
 import { stageTone } from "@/lib/stage-tones";
-import { canAccessProject, useTasks } from "@/lib/task-store";
+import { canAccessProject, FIXED_STAGES, normalizeStageId, useTasks } from "@/lib/task-store";
 import { stripHtml } from "@/lib/schemas";
 
 export default function ProjectsPage() {
@@ -35,9 +35,10 @@ export default function ProjectsPage() {
                     <AvatarGroup userIds={project.memberIds} size="sm" max={4} />
                   </div>
                   <p className="mt-3 flex flex-wrap gap-2 text-xs font-medium">
-                    {project.stages.map((stage, index) => (
+                    {FIXED_STAGES.map((stage, index) => (
                       <span key={stage.id} className={`rounded-full px-2 py-1 ${stageTone(index)}`}>
-                        {mine.filter((task) => task.stageId === stage.id).length} {stage.name.toLowerCase()}
+                        {mine.filter((task) => normalizeStageId(task.stageId) === stage.id).length}{" "}
+                        {stage.name.toLowerCase()}
                       </span>
                     ))}
                   </p>

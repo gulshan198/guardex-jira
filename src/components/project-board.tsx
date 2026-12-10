@@ -2,16 +2,24 @@
 
 import Link from "next/link";
 import { useParams } from "next/navigation";
-import { useState } from "react";
+import { useMemo, useState, useTransition } from "react";
 import { AppShell } from "@/components/app-shell";
 import { CreateTaskButton, EditProjectButton } from "@/components/create-dialogs";
 import { ExpandableHtml } from "@/components/expandable-text";
 import { KanbanBoard } from "@/components/kanban-board";
+import {
+  applyTaskFilters,
+  countActiveFilters,
+  emptyTaskFilters,
+  TaskFilters,
+  type TaskFilterState,
+} from "@/components/task-filters";
+import { TaskPreviewDrawer } from "@/components/task-preview-drawer";
 import { TaskTable } from "@/components/task-table";
 import { AvatarGroup, UserAvatar } from "@/components/user-avatar";
 import { ViewToggle, type BoardView } from "@/components/view-toggle";
 import { stageTone } from "@/lib/stage-tones";
-import { canAccessProject, useTasks } from "@/lib/task-store";
+import { canAccessProject, FIXED_STAGES, useTasks } from "@/lib/task-store";
 
 function formatWhen(iso: string) {
   return new Intl.DateTimeFormat("en", {
@@ -26,6 +34,9 @@ export function ProjectBoard() {
   const id = Array.isArray(params.id) ? params.id[0] : params.id;
   const { user, projects, tasks, moveTask } = useTasks();
   const [view, setView] = useState<BoardView>("table");
+  const [filters, setFilters] = useState<TaskFilterState>(emptyTaskFilters);
+  const [previewId, setPreviewId] = useState<string | null>(null);
+  const [, startTransition] = useTransition();
   const project = projects.find((item) => item.id === id);
 
   if (!project || !canAccessProject(user, project)) {
@@ -41,7 +52,13 @@ export function ProjectBoard() {
     );
   }
 
-  const scoped = tasks.filter((task) => task.projectId === project.id);
+  const boardFilters =
+    view === "board" ? { ...filters, projectId: "all" as const, stageId: "all" as const } : { ...filters, projectId: "all" as const };
+  const scoped = useMemo(
+    () => applyTaskFilters(tasks.filter((task) => task.projectId === project.id), boardFilters),
+    [boardFilters, project.id, tasks],
+  );
+  const activeFilterCount = countActiveFilters(filters, { ignoreStage: view === "board" });
 
   return (
     <AppShell
@@ -62,7 +79,7 @@ export function ProjectBoard() {
             <h2 className="text-sm font-semibold">About</h2>
             <ExpandableHtml html={project.description} className="mt-2" />
             <div className="mt-3 flex flex-wrap gap-1.5">
-              {project.stages.map((stage, index) => (
+              {FIXED_STAGES.map((stage, index) => (
                 <span
                   key={stage.id}
                   className={`rounded-full px-2.5 py-1 text-xs font-semibold ${stageTone(index)}`}
@@ -111,24 +128,49 @@ export function ProjectBoard() {
         </div>
       </section>
 
-      <div className="mb-4 flex items-center justify-between gap-3">
-        <h2 className="text-sm font-semibold">Work</h2>
-        <ViewToggle value={view} onChange={setView} />
+      <div className="mb-3 flex flex-col gap-2 lg:flex-row lg:items-center lg:justify-between">
+        <TaskFilters
+          value={filters}
+          onChange={setFilters}
+          projects={[project]}
+          showProject={false}
+          showStage={view === "table"}
+          peopleIds={project.memberIds}
+          className="min-w-0 flex-1"
+        />
+        <div className="flex shrink-0 flex-wrap items-center gap-2">
+          {activeFilterCount > 0 ? (
+            <p className="text-xs text-muted-foreground">
+              Showing {scoped.length} task{scoped.length === 1 ? "" : "s"}
+            </p>
+          ) : null}
+          <ViewToggle value={view} onChange={setView} />
+        </div>
       </div>
 
       {view === "table" ? (
-        <TaskTable tasks={scoped} projects={projects} showProject={false} />
+        <TaskTable
+          tasks={scoped}
+          projects={projects}
+          showProject={false}
+          onStageChange={(id, stageId) => startTransition(() => moveTask(id, stageId))}
+        />
       ) : (
         <KanbanBoard
           tasks={scoped}
           projects={projects}
           showProject={false}
-          columns={project.stages.map((stage) => ({ id: stage.id, label: stage.name }))}
-          columnId={(task) => task.stageId}
-          onMove={moveTask}
-          onStage={moveTask}
+          onMove={(taskId, stageId) => startTransition(() => moveTask(taskId, stageId))}
+          onOpenTask={setPreviewId}
         />
       )}
+      <TaskPreviewDrawer
+        taskId={previewId}
+        open={Boolean(previewId)}
+        onOpenChange={(open) => {
+          if (!open) setPreviewId(null);
+        }}
+      />
     </AppShell>
   );
 }

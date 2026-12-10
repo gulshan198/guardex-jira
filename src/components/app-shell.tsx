@@ -10,6 +10,7 @@ import {
   ListTodo,
   LogOut,
   Settings,
+  X,
   type LucideIcon,
 } from "lucide-react";
 import { useEffect, useLayoutEffect, useState, type ReactNode } from "react";
@@ -23,6 +24,8 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { useTasks } from "@/lib/task-store";
 import { cn } from "@/lib/utils";
+
+const SAMPLE_BANNER_KEY = "guardex-jira-sample-banner-dismissed";
 
 function initials(name: string) {
   return name
@@ -74,20 +77,24 @@ export function AppShell({
   title,
   action,
   children,
+  hidePageHeading = false,
 }: {
   title: string;
   action?: ReactNode;
   children: ReactNode;
+  hidePageHeading?: boolean;
 }) {
   const { user, signOut } = useTasks();
   const pathname = usePathname();
   const router = useRouter();
   const [collapsed, setCollapsed] = useState(() => sidebarCollapsedMemory ?? false);
   const [sidebarReady, setSidebarReady] = useState(() => sidebarCollapsedMemory !== null);
+  const [sampleBannerDismissed, setSampleBannerDismissed] = useState(false);
 
   useLayoutEffect(() => {
     setCollapsed(readSidebarCollapsed());
     setSidebarReady(true);
+    setSampleBannerDismissed(window.localStorage.getItem(SAMPLE_BANNER_KEY) === "1");
   }, []);
 
   useEffect(() => {
@@ -214,16 +221,38 @@ export function AppShell({
           </div>
         </header>
 
-        <main className="mx-auto w-full max-w-[90rem] flex-1 px-4 pb-24 pt-6 sm:px-6 md:pb-8 xl:px-8">
-          <div className="mb-5 flex flex-wrap items-start justify-between gap-3">
-            <div className="min-w-0">
-              <h1 className="text-2xl font-semibold tracking-[-0.03em]">{title}</h1>
-              <p className="mt-1 text-sm text-muted-foreground">
-                Sample data, not real Guardex work or staff.
-              </p>
+        <main
+          className={cn(
+            "mx-auto w-full max-w-[90rem] flex-1 px-4 pb-24 sm:px-6 md:pb-8 xl:px-8",
+            hidePageHeading ? "pt-5" : "pt-6",
+          )}
+        >
+          {!sampleBannerDismissed ? (
+            <div className="mb-4 flex items-center justify-between gap-3 rounded-lg border border-border bg-muted/50 px-3 py-2 text-xs text-muted-foreground">
+              <p>Sample data — not real Guardex work or staff.</p>
+              <button
+                type="button"
+                aria-label="Dismiss sample data note"
+                className="rounded p-1 hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                onClick={() => {
+                  window.localStorage.setItem(SAMPLE_BANNER_KEY, "1");
+                  setSampleBannerDismissed(true);
+                }}
+              >
+                <X className="size-3.5" />
+              </button>
             </div>
-            {action}
-          </div>
+          ) : null}
+          {hidePageHeading ? (
+            action ? <div className="mb-5">{action}</div> : null
+          ) : (
+            <div className="mb-5 flex flex-wrap items-start justify-between gap-3">
+              <div className="min-w-0">
+                <h1 className="text-2xl font-semibold tracking-[-0.03em]">{title}</h1>
+              </div>
+              {action}
+            </div>
+          )}
           {children}
         </main>
 

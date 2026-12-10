@@ -22,17 +22,11 @@ export const signInSchema = z.object({
   password: z.string().min(1, "Enter the sample password."),
 });
 
-export const stageSchema = z.object({
-  id: z.string().optional(),
-  name: z.string().min(1, "Name this stage."),
-});
-
 export const projectSchema = z.object({
   name: z.string().trim().min(1, "Give the project a name."),
   description: z.string(),
   leadId: z.string().min(1, "Choose a project lead."),
   memberIds: z.array(z.string()).min(1, "Choose who can access this project."),
-  stages: z.array(stageSchema).min(1, "Add at least one task stage."),
 });
 
 export const taskSchema = z.object({

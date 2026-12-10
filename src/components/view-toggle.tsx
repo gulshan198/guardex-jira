@@ -14,12 +14,12 @@ export function ViewToggle({
   onChange: (value: BoardView) => void;
 }) {
   return (
-    <div className="inline-flex rounded-lg border border-border bg-card p-0.5">
+    <div className="inline-flex h-9 items-center rounded-lg border border-border bg-card p-0.5">
       <Button
         type="button"
         size="sm"
         variant="ghost"
-        className={cn("h-8 gap-1.5 px-2.5", value === "board" && "bg-muted")}
+        className={cn("h-8 gap-1.5 px-2.5 focus-visible:ring-2 focus-visible:ring-ring", value === "board" && "bg-muted")}
         onClick={() => onChange("board")}
         aria-pressed={value === "board"}
       >
@@ -30,7 +30,7 @@ export function ViewToggle({
         type="button"
         size="sm"
         variant="ghost"
-        className={cn("h-8 gap-1.5 px-2.5", value === "table" && "bg-muted")}
+        className={cn("h-8 gap-1.5 px-2.5 focus-visible:ring-2 focus-visible:ring-ring", value === "table" && "bg-muted")}
         onClick={() => onChange("table")}
         aria-pressed={value === "table"}
       >

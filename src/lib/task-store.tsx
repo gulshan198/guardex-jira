@@ -97,15 +97,21 @@ export const users: User[] = [
   { id: "meera", name: "Meera Shah", email: "meera@guardex.sample", role: "member" },
 ];
 
-function cloneStages(stages: Stage[]): Stage[] {
-  return stages.map((stage) => ({ ...stage }));
-}
-
-const defaultStages: Stage[] = [
+export const FIXED_STAGES: Stage[] = [
   { id: "todo", name: "To do" },
-  { id: "progress", name: "In progress" },
+  { id: "inprogress", name: "In progress" },
+  { id: "review", name: "Review" },
   { id: "done", name: "Done" },
 ];
+
+function cloneStages(): Stage[] {
+  return FIXED_STAGES.map((stage) => ({ ...stage }));
+}
+
+export function normalizeStageId(stageId: string) {
+  if (stageId === "progress") return "inprogress";
+  return FIXED_STAGES.some((stage) => stage.id === stageId) ? stageId : "todo";
+}
 
 const seedProjects: Project[] = [
   {
@@ -115,7 +121,7 @@ const seedProjects: Project[] = [
       "<p>Stand up a new Guardex site from empty project to live. Capture the site address, gate hours, camera zones, and owner sign-in before handoff. Keep the onboarding checklist current as each zone goes live.</p>",
     leadId: "asha",
     memberIds: ["asha", "rohan", "meera"],
-    stages: cloneStages(defaultStages),
+    stages: cloneStages(),
     createdById: "asha",
     createdAt: "2026-11-12T06:30:00.000Z",
     updatedAt: "2026-12-08T04:15:00.000Z",
@@ -127,12 +133,7 @@ const seedProjects: Project[] = [
       "<p>Who receives alerts, and whether mail and WhatsApp go out. Track recipient lists, bounce retries, and night intrusion mail so ops can confirm delivery without digging through the queue.</p>",
     leadId: "asha",
     memberIds: ["asha", "meera"],
-    stages: [
-      { id: "todo", name: "To do" },
-      { id: "progress", name: "In progress" },
-      { id: "review", name: "Review" },
-      { id: "done", name: "Done" },
-    ],
+    stages: cloneStages(),
     createdById: "asha",
     createdAt: "2026-11-18T09:00:00.000Z",
     updatedAt: "2026-12-07T11:20:00.000Z",
@@ -144,13 +145,12 @@ const seedProjects: Project[] = [
       "<p>Daily shift summaries, exports, and headcount checks. Match live headcount to the roster and leave the sample export with the shift lead before the next handoff.</p>",
     leadId: "asha",
     memberIds: ["asha", "rohan"],
-    stages: cloneStages(defaultStages),
+    stages: cloneStages(),
     createdById: "asha",
     createdAt: "2026-11-22T08:10:00.000Z",
     updatedAt: "2026-12-06T16:45:00.000Z",
   },
 ];
-
 const seedTasks: Task[] = [
   {
     id: "t1",
@@ -186,7 +186,7 @@ const seedTasks: Task[] = [
     description: "<p>Label each camera zone the way the floor plan names the rooms.</p>",
     projectId: "site-onboarding",
     assigneeId: "meera",
-    stageId: "progress",
+    stageId: "inprogress",
     priority: "medium",
     tags: ["camera", "frontend"],
     startDate: "2026-12-03",
@@ -240,7 +240,7 @@ const seedTasks: Task[] = [
     description: "<p>The night mail bounced. Send it again and note what the inbox returned.</p>",
     projectId: "alert-delivery",
     assigneeId: "meera",
-    stageId: "progress",
+    stageId: "inprogress",
     priority: "high",
     tags: ["alerts", "nodejs", "backend"],
     startDate: "2026-12-06",
@@ -288,7 +288,7 @@ const seedTasks: Task[] = [
     description: "<p>Compare the live headcount with the roster for the morning shift.</p>",
     projectId: "shift-reports",
     assigneeId: "rohan",
-    stageId: "progress",
+    stageId: "inprogress",
     priority: "high",
     tags: ["ops", "ai"],
     startDate: "2026-12-07",
@@ -319,17 +319,11 @@ const seedTasks: Task[] = [
   },
 ];
 
-export type StageInput = {
-  id?: string;
-  name: string;
-};
-
 export type ProjectInput = {
   name: string;
   description: string;
   leadId: string;
   memberIds: string[];
-  stages: StageInput[];
 };
 
 export type TaskInput = {
@@ -386,17 +380,6 @@ export function doneStageId(project: Project) {
 
 export function isDoneStage(project: Project, stageId: string) {
   return doneStageId(project) === stageId;
-}
-
-function normalizeStages(stages: StageInput[], stamp: number): Stage[] | string {
-  const cleaned = stages
-    .map((stage) => ({ id: stage.id?.trim() || undefined, name: stage.name.trim() }))
-    .filter((stage) => stage.name);
-  if (cleaned.length === 0) return "Add at least one task stage.";
-  return cleaned.map((stage, index) => ({
-    id: stage.id || `stage-${stamp}-${index}`,
-    name: stage.name,
-  }));
 }
 
 function resolveMembers(leadId: string, memberIds: string[]): { ok: true; lead: User; memberIds: string[] } | { ok: false; error: string } {
@@ -457,8 +440,6 @@ export function TaskProvider({ children }: { children: ReactNode }) {
         const members = resolveMembers(input.leadId, input.memberIds);
         if (!members.ok) return members.error;
         const stamp = Date.now();
-        const stages = normalizeStages(input.stages, stamp);
-        if (typeof stages === "string") return stages;
         const now = new Date().toISOString();
         setProjects((prev) => [
           {
@@ -467,7 +448,7 @@ export function TaskProvider({ children }: { children: ReactNode }) {
             description: input.description,
             leadId: members.lead.id,
             memberIds: members.memberIds,
-            stages,
+            stages: cloneStages(),
             createdById: user.id,
             createdAt: now,
             updatedAt: now,
@@ -484,15 +465,6 @@ export function TaskProvider({ children }: { children: ReactNode }) {
         if (!name) return "Give the project a name.";
         const members = resolveMembers(input.leadId, input.memberIds);
         if (!members.ok) return members.error;
-        const stages = normalizeStages(input.stages, Date.now());
-        if (typeof stages === "string") return stages;
-        const removedStageIds = existing.stages
-          .filter((stage) => !stages.some((next) => next.id === stage.id))
-          .map((stage) => stage.id);
-        const blocked = removedStageIds.find((stageId) =>
-          tasks.some((task) => task.projectId === id && task.stageId === stageId),
-        );
-        if (blocked) return "Remove or move tasks before deleting a stage that still has work.";
         setProjects((prev) =>
           prev.map((project) =>
             project.id === id
@@ -502,10 +474,15 @@ export function TaskProvider({ children }: { children: ReactNode }) {
                   description: input.description,
                   leadId: members.lead.id,
                   memberIds: members.memberIds,
-                  stages,
+                  stages: cloneStages(),
                   updatedAt: new Date().toISOString(),
                 }
               : project,
+          ),
+        );
+        setTasks((prev) =>
+          prev.map((task) =>
+            task.projectId === id ? { ...task, stageId: normalizeStageId(task.stageId) } : task,
           ),
         );
         return null;
@@ -524,11 +501,7 @@ export function TaskProvider({ children }: { children: ReactNode }) {
         if (user.role === "manager" && !project.memberIds.includes(assigneeId) && project.leadId !== assigneeId) {
           return "That person does not have access to this project.";
         }
-        const stageId =
-          input.stageId && project.stages.some((stage) => stage.id === input.stageId)
-            ? input.stageId
-            : project.stages[0]?.id;
-        if (!stageId) return "This project has no stages.";
+        const stageId = normalizeStageId(input.stageId || project.stages[0]?.id || "todo");
         const priority = input.priority ?? "medium";
         const tags = [...new Set((input.tags ?? []).map((tag) => tag.trim().toLowerCase()).filter(Boolean))];
         setTasks((prev) => [
@@ -579,14 +552,11 @@ export function TaskProvider({ children }: { children: ReactNode }) {
         if (!project.memberIds.includes(assigneeId) && project.leadId !== assigneeId) {
           return "That person does not have access to this project.";
         }
-        let stageId = input.stageId;
-        if (!stageId || !project.stages.some((stage) => stage.id === stageId)) {
-          stageId =
-            project.id === existing.projectId && project.stages.some((stage) => stage.id === existing.stageId)
-              ? existing.stageId
-              : project.stages[0]?.id;
-        }
-        if (!stageId) return "This project has no stages.";
+        const stageId = normalizeStageId(
+          input.stageId ||
+            (project.id === existing.projectId ? existing.stageId : project.stages[0]?.id) ||
+            "todo",
+        );
         const tags = [...new Set((input.tags ?? existing.tags).map((tag) => tag.trim().toLowerCase()).filter(Boolean))];
         setTasks((prev) =>
           prev.map((task) => {
@@ -605,19 +575,20 @@ export function TaskProvider({ children }: { children: ReactNode }) {
                 attachments: input.attachments,
               },
               project,
-              stageId!,
+              stageId,
             );
           }),
         );
         return null;
       },
       moveTask(id, stageId) {
+        const nextStageId = normalizeStageId(stageId);
         setTasks((prev) =>
           prev.map((task) => {
             if (task.id !== id) return task;
             const project = projects.find((item) => item.id === task.projectId);
-            if (!project?.stages.some((stage) => stage.id === stageId)) return task;
-            return withStageCompletion(task, project, stageId);
+            if (!project) return task;
+            return withStageCompletion(task, project, nextStageId);
           }),
         );
       },

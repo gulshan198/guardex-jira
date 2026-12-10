@@ -21,6 +21,8 @@ import { formatDateLabel, priorityTone } from "@/lib/task-meta";
 import {
   canAccessProject,
   canEditTask,
+  FIXED_STAGES,
+  normalizeStageId,
   personName,
   subtaskProgress,
   useTasks,
@@ -231,8 +233,8 @@ export function TaskPage() {
   const task = tasks.find((item) => item.id === id);
   const project = projects.find((item) => item.id === task?.projectId);
   const stageIndex = useMemo(
-    () => project?.stages.findIndex((stage) => stage.id === task?.stageId) ?? -1,
-    [project, task],
+    () => (task ? FIXED_STAGES.findIndex((stage) => stage.id === normalizeStageId(task.stageId)) : -1),
+    [task],
   );
 
   if (!task || !project || !canAccessProject(user, project)) {
@@ -262,8 +264,8 @@ export function TaskPage() {
     >
       <div className="mb-6 overflow-x-auto">
         <ol className="flex min-w-max items-center gap-2">
-          {project.stages.map((stage, index) => {
-            const active = stage.id === task.stageId;
+          {FIXED_STAGES.map((stage, index) => {
+            const active = stage.id === normalizeStageId(task.stageId);
             return (
               <li key={stage.id} className="flex items-center gap-2">
                 <button
@@ -275,7 +277,7 @@ export function TaskPage() {
                 >
                   {stage.name}
                 </button>
-                {index < project.stages.length - 1 ? <span className="text-muted-foreground">→</span> : null}
+                {index < FIXED_STAGES.length - 1 ? <span className="text-muted-foreground">→</span> : null}
               </li>
             );
           })}
@@ -341,7 +343,7 @@ export function TaskPage() {
             <p className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">Stage</p>
             <p className="mt-1.5">
               <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${stageTone(Math.max(0, stageIndex))}`}>
-                {project.stages.find((stage) => stage.id === task.stageId)?.name ?? "Unknown"}
+                {FIXED_STAGES.find((stage) => stage.id === normalizeStageId(task.stageId))?.name ?? "Unknown"}
               </span>
             </p>
           </div>

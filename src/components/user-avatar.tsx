@@ -32,7 +32,8 @@ function avatarColor(seed: string) {
 }
 
 const sizeClass = {
-  sm: "size-7 text-[10px]",
+  xs: "size-5 text-[9px]",
+  sm: "size-6 text-[10px]",
   md: "size-8 text-[11px]",
   lg: "size-9 text-xs",
 } as const;
@@ -43,12 +44,14 @@ export function UserAvatar({
   size = "md",
   className,
   style,
+  showTooltip = true,
 }: {
   userId?: string;
   user?: User | null;
   size?: keyof typeof sizeClass;
   className?: string;
   style?: CSSProperties;
+  showTooltip?: boolean;
 }) {
   const person = user ?? users.find((item) => item.id === userId);
   if (!person) {
@@ -74,7 +77,7 @@ export function UserAvatar({
         ...style,
         ...(person.avatarUrl ? undefined : { backgroundColor: color.bg, color: color.fg }),
       }}
-      whileHover={{ y: -4, zIndex: 50 }}
+      whileHover={showTooltip ? { y: -4, zIndex: 50 } : undefined}
       transition={{ type: "spring", stiffness: 420, damping: 28 }}
       className={cn(
         "group relative inline-flex shrink-0 items-center justify-center rounded-full font-semibold ring-2 ring-background",
@@ -92,15 +95,17 @@ export function UserAvatar({
         )}
       </span>
       <span className="sr-only">{person.name}</span>
-      <span className="pointer-events-none absolute bottom-[calc(100%+6px)] left-1/2 z-50 -translate-x-1/2 translate-y-1.5 opacity-0 transition-[opacity,transform] duration-160 group-hover:translate-y-0 group-hover:opacity-100">
-        <span className="relative block whitespace-nowrap rounded-md bg-white px-2.5 py-1 text-[12px] font-medium text-zinc-900 shadow-[0_8px_20px_-8px_rgba(0,0,0,0.45)]">
-          {person.name}
-          <span
-            aria-hidden="true"
-            className="absolute top-[calc(100%-4px)] left-1/2 size-2 -ml-1 rotate-45 bg-white"
-          />
+      {showTooltip ? (
+        <span className="pointer-events-none absolute bottom-[calc(100%+6px)] left-1/2 z-50 -translate-x-1/2 translate-y-1.5 opacity-0 transition-[opacity,transform] duration-160 group-hover:translate-y-0 group-hover:opacity-100">
+          <span className="relative block whitespace-nowrap rounded-md bg-white px-2.5 py-1 text-[12px] font-medium text-zinc-900 shadow-[0_8px_20px_-8px_rgba(0,0,0,0.45)]">
+            {person.name}
+            <span
+              aria-hidden="true"
+              className="absolute top-[calc(100%-4px)] left-1/2 size-2 -ml-1 rotate-45 bg-white"
+            />
+          </span>
         </span>
-      </span>
+      ) : null}
     </motion.span>
   );
 }

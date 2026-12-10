@@ -2,12 +2,11 @@
 
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Pencil } from "lucide-react";
-import { useMemo, useState, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { Controller, useForm } from "react-hook-form";
 import { AttachmentList } from "@/components/attachment-list";
 import { PeopleMultiSelect } from "@/components/people-multi-select";
 import { RichTextEditor } from "@/components/rich-text";
-import { StageListEditor } from "@/components/stage-list-editor";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -32,6 +31,7 @@ import {
 import { projectSchema, taskSchema, type ProjectValues, type TaskValues } from "@/lib/schemas";
 import {
   canAccessProject,
+  FIXED_STAGES,
   PRIORITY_OPTIONS,
   TAG_OPTIONS,
   users,
@@ -42,12 +42,6 @@ import {
   type Task,
 } from "@/lib/task-store";
 import { cn } from "@/lib/utils";
-
-const defaultStages = [
-  { name: "To do" },
-  { name: "In progress" },
-  { name: "Done" },
-];
 
 function FormSurface({
   open,
@@ -110,7 +104,7 @@ function ProjectFormDialog({
   project?: Project;
   mode?: "dialog" | "drawer";
 }) {
-  const { user, tasks, createProject, updateProject } = useTasks();
+  const { user, createProject, updateProject } = useTasks();
   const [error, setError] = useState<string | null>(null);
   const form = useForm<ProjectValues>({
     resolver: zodResolver(projectSchema),
@@ -120,25 +114,17 @@ function ProjectFormDialog({
           description: project.description,
           leadId: project.leadId,
           memberIds: project.memberIds,
-          stages: project.stages.map((stage) => ({ id: stage.id, name: stage.name })),
         }
       : {
           name: "",
           description: "",
           leadId: user?.id ?? users[0].id,
           memberIds: users.map((person) => person.id),
-          stages: defaultStages,
         },
   });
 
   const leadId = form.watch("leadId");
   const memberIds = form.watch("memberIds");
-  const lockedStageIds = useMemo(() => {
-    if (!project) return [];
-    return project.stages
-      .filter((stage) => tasks.some((task) => task.projectId === project.id && task.stageId === stage.id))
-      .map((stage) => stage.id);
-  }, [project, tasks]);
 
   if (user?.role !== "manager") return null;
 
@@ -162,7 +148,7 @@ function ProjectFormDialog({
       onOpenChange={onOpenChange}
       mode={mode}
       title={project ? "Edit project" : "New project"}
-      description="Set who can open it, and the ordered stages its tasks move through."
+      description="Set the lead and who can open this project. Stages are To do, In progress, Review, and Done."
       footer={
         <>
           <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>
@@ -238,20 +224,15 @@ function ProjectFormDialog({
             <p className="text-sm text-destructive">{form.formState.errors.memberIds.message}</p>
           ) : null}
         </div>
-        <div className="grid gap-1.5">
-          <Label>Task stages</Label>
-          <Controller
-            control={form.control}
-            name="stages"
-            render={({ field }) => (
-              <StageListEditor value={field.value} onChange={field.onChange} lockedIds={lockedStageIds} />
-            )}
-          />
-          {form.formState.errors.stages ? (
-            <p className="text-sm text-destructive">
-              {form.formState.errors.stages.message || form.formState.errors.stages.root?.message}
-            </p>
-          ) : null}
+        <div className="rounded-lg border border-border bg-muted/40 px-3 py-2.5">
+          <p className="text-xs font-medium text-muted-foreground">Stages for every project</p>
+          <div className="mt-2 flex flex-wrap gap-1.5">
+            {FIXED_STAGES.map((stage) => (
+              <span key={stage.id} className="rounded-full bg-card px-2.5 py-1 text-xs font-semibold text-foreground">
+                {stage.name}
+              </span>
+            ))}
+          </div>
         </div>
         {error ? <p className="text-sm text-destructive">{error}</p> : null}
       </div>
@@ -307,7 +288,6 @@ function TaskFormDialog({
   const [error, setError] = useState<string | null>(null);
 
   const defaultProjectId = task?.projectId ?? projectId ?? visible[0]?.id ?? "";
-  const defaultProject = visible.find((item) => item.id === defaultProjectId) ?? visible[0];
 
   const form = useForm<TaskValues>({
     resolver: zodResolver(taskSchema),
@@ -316,7 +296,7 @@ function TaskFormDialog({
       description: task?.description ?? "",
       projectId: defaultProjectId,
       assigneeId: task?.assigneeId ?? user?.id ?? "",
-      stageId: task?.stageId ?? defaultProject?.stages[0]?.id ?? "",
+      stageId: task?.stageId ?? FIXED_STAGES[0].id,
       priority: task?.priority ?? "medium",
       tags: task?.tags ?? [],
       startDate: task?.startDate ?? "",
@@ -412,7 +392,7 @@ function TaskFormDialog({
                 onValueChange={(next) => {
                   field.onChange(next);
                   const match = visible.find((item) => item.id === next);
-                  form.setValue("stageId", match?.stages[0]?.id ?? "");
+                  form.setValue("stageId", FIXED_STAGES[0].id);
                   const assignee = form.getValues("assigneeId");
                   if (
                     user.role === "manager" &&
@@ -450,7 +430,7 @@ function TaskFormDialog({
                   <SelectValue placeholder="Choose a stage" />
                 </SelectTrigger>
                 <SelectContent>
-                  {(project?.stages ?? []).map((stage) => (
+                  {FIXED_STAGES.map((stage) => (
                     <SelectItem key={stage.id} value={stage.id}>
                       {stage.name}
                     </SelectItem>
@@ -561,7 +541,7 @@ export function CreateTaskButton({ projectId }: { projectId?: string }) {
   const visible = projects.filter((project) => canAccessProject(user, project));
   return (
     <>
-      <Button type="button" onClick={() => setOpen(true)} disabled={visible.length === 0}>
+      <Button type="button" size="sm" className="h-9" onClick={() => setOpen(true)} disabled={visible.length === 0}>
         New task
       </Button>
       <TaskFormDialog open={open} onOpenChange={setOpen} projectId={projectId} />
@@ -603,9 +583,11 @@ export function StageChipMenu({
     <Select value={value} onValueChange={onChange}>
       <SelectTrigger
         aria-label={`Move ${label} to`}
-        className={`h-7 w-auto gap-1 rounded-full border-0 px-2.5 text-xs font-semibold shadow-none ${toneClass}`}
+        className={`h-7 w-auto min-w-max gap-1 whitespace-nowrap rounded-full border-0 px-2.5 text-xs font-semibold shadow-none ${toneClass}`}
       >
-        <SelectValue>{current}</SelectValue>
+        <SelectValue>
+          <span className="whitespace-nowrap">{current}</span>
+        </SelectValue>
       </SelectTrigger>
       <SelectContent>
         {stages.map((stage) => (

@@ -1,170 +1,339 @@
 "use client";
 
-import Link from "next/link";
+import {
+  DndContext,
+  DragOverlay,
+  PointerSensor,
+  useDraggable,
+  useDroppable,
+  useSensor,
+  useSensors,
+  type DragEndEvent,
+  type DragStartEvent,
+} from "@dnd-kit/core";
+import { CSS } from "@dnd-kit/utilities";
+import { CalendarDays, CheckSquare, MessageSquare, Paperclip } from "lucide-react";
 import { motion } from "motion/react";
-import { useState } from "react";
-import { StageChipMenu } from "@/components/create-dialogs";
+import { useMemo, useRef, useState } from "react";
 import { UserAvatar } from "@/components/user-avatar";
-import { stageTone, stageTones } from "@/lib/stage-tones";
-import { stripHtml, truncateText } from "@/lib/schemas";
-import { formatDateLabel, priorityTone } from "@/lib/task-meta";
-import { subtaskProgress, type Project, type Task } from "@/lib/task-store";
+import { stageColumnAccent, stageTone } from "@/lib/stage-tones";
+import { dueStatus, priorityDot, sortTasksForBoard } from "@/lib/task-meta";
+import {
+  FIXED_STAGES,
+  normalizeStageId,
+  personName,
+  subtaskProgress,
+  type Project,
+  type Task,
+} from "@/lib/task-store";
 import { cn } from "@/lib/utils";
+
+const DONE_PREVIEW = 3;
+
+function TaskCardContent({
+  task,
+  project,
+  showProject,
+}: {
+  task: Task;
+  project?: Project;
+  showProject: boolean;
+}) {
+  const progress = subtaskProgress(task);
+  const due = dueStatus(task.dueDate, normalizeStageId(task.stageId));
+  const assignee = personName(task.assigneeId);
+  const firstName = assignee.split(" ")[0] ?? assignee;
+  const visibleTags = task.tags.slice(0, 1);
+  const extraTags = Math.max(0, task.tags.length - visibleTags.length);
+
+  return (
+    <div className="grid gap-2">
+      <div className="min-w-0">
+        <div className="flex items-start gap-2">
+          <h3 className="min-w-0 flex-1 text-sm font-semibold leading-snug text-pretty tracking-[-0.01em]">
+            {task.title}
+          </h3>
+          {due?.kind === "overdue" ? (
+            <span className="shrink-0 rounded bg-todo px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-todo-foreground">
+              Overdue
+            </span>
+          ) : null}
+          {due?.kind === "today" ? (
+            <span className="shrink-0 rounded bg-progress px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-progress-foreground">
+              Today
+            </span>
+          ) : null}
+        </div>
+        {showProject && project ? (
+          <p className="mt-0.5 truncate text-xs text-muted-foreground">{project.name}</p>
+        ) : null}
+      </div>
+
+      <div className="flex min-w-0 items-center gap-1.5 overflow-hidden">
+        <span className="inline-flex shrink-0 items-center gap-1 text-[11px] font-medium capitalize text-foreground">
+          <span className={cn("size-1.5 rounded-full", priorityDot[task.priority])} aria-hidden="true" />
+          {task.priority}
+        </span>
+        {visibleTags.map((tag) => (
+          <span
+            key={tag}
+            className="min-w-0 truncate rounded-full bg-muted px-2 py-0.5 text-[10px] font-medium text-muted-foreground"
+          >
+            {tag}
+          </span>
+        ))}
+        {extraTags > 0 ? (
+          <span className="shrink-0 rounded-full bg-muted px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground">
+            +{extraTags}
+          </span>
+        ) : null}
+      </div>
+
+      <div className="flex min-w-0 items-center gap-2 border-t border-border pt-2">
+        <div className="flex min-w-0 flex-1 items-center gap-1.5 overflow-hidden">
+          <UserAvatar userId={task.assigneeId} size="xs" showTooltip={false} />
+          <span className="truncate text-xs text-muted-foreground" title={assignee}>
+            {firstName}
+          </span>
+        </div>
+        <div className="flex shrink-0 items-center gap-2 text-xs text-muted-foreground">
+          {progress ? (
+            <span className="inline-flex items-center gap-1 tabular-nums" title={`${progress.done} of ${progress.total} subtasks`}>
+              <CheckSquare className="size-3.5" />
+              {progress.done}/{progress.total}
+            </span>
+          ) : null}
+          {due?.kind === "upcoming" ? (
+            <span className="inline-flex items-center gap-1" title={`Due ${due.label}`}>
+              <CalendarDays className="size-3.5" />
+              {due.label}
+            </span>
+          ) : null}
+          {task.attachments.length > 0 ? (
+            <span className="inline-flex items-center gap-1" title={`${task.attachments.length} attachments`}>
+              <Paperclip className="size-3.5" />
+              {task.attachments.length}
+            </span>
+          ) : null}
+          {task.comments.length > 0 ? (
+            <span className="inline-flex items-center gap-1" title={`${task.comments.length} comments`}>
+              <MessageSquare className="size-3.5" />
+              {task.comments.length}
+            </span>
+          ) : null}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function DraggableCard({
+  task,
+  project,
+  showProject,
+  onOpen,
+}: {
+  task: Task;
+  project?: Project;
+  showProject: boolean;
+  onOpen: (taskId: string) => void;
+}) {
+  const suppressClick = useRef(false);
+  const due = dueStatus(task.dueDate, normalizeStageId(task.stageId));
+  const { attributes, listeners, setNodeRef, transform, isDragging } = useDraggable({
+    id: task.id,
+    data: { type: "task", taskId: task.id, stageId: normalizeStageId(task.stageId) },
+  });
+
+  if (isDragging) suppressClick.current = true;
+
+  return (
+    <li ref={setNodeRef} style={{ transform: CSS.Translate.toString(transform) }} className="min-w-0">
+      <article
+        {...listeners}
+        {...attributes}
+        tabIndex={0}
+        role="button"
+        onClick={() => {
+          if (suppressClick.current) {
+            suppressClick.current = false;
+            return;
+          }
+          onOpen(task.id);
+        }}
+        onKeyDown={(event) => {
+          if (event.key === "Enter" || event.key === " ") {
+            event.preventDefault();
+            onOpen(task.id);
+          }
+        }}
+        className={cn(
+          "min-w-0 cursor-grab rounded-xl border border-border bg-card px-3 py-2.5 shadow-[0_1px_2px_rgba(15,23,42,0.04)] transition-[border-color,box-shadow,opacity] duration-150 outline-none active:cursor-grabbing",
+          "hover:shadow-[0_8px_20px_-14px_rgba(15,23,42,0.28)] focus-visible:ring-2 focus-visible:ring-ring",
+          due?.kind === "overdue" && "border-l-[3px] border-l-todo-foreground",
+          isDragging && "opacity-30",
+        )}
+      >
+        <TaskCardContent task={task} project={project} showProject={showProject} />
+      </article>
+    </li>
+  );
+}
+
+function Column({
+  column,
+  index,
+  tasks,
+  projects,
+  showProject,
+  onOpen,
+}: {
+  column: { id: string; label: string };
+  index: number;
+  tasks: Task[];
+  projects: Project[];
+  showProject: boolean;
+  onOpen: (taskId: string) => void;
+}) {
+  const { setNodeRef, isOver } = useDroppable({ id: column.id, data: { type: "column", stageId: column.id } });
+  const [expanded, setExpanded] = useState(false);
+  const isDone = column.id === "done";
+  const sorted = useMemo(() => sortTasksForBoard(tasks), [tasks]);
+  const hiddenCount = isDone && !expanded ? Math.max(0, sorted.length - DONE_PREVIEW) : 0;
+  const visible = hiddenCount > 0 ? sorted.slice(0, DONE_PREVIEW) : sorted;
+
+  return (
+    <motion.section
+      aria-labelledby={`col-${column.id}`}
+      initial={{ opacity: 0, y: 8 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ delay: index * 0.04, duration: 0.22 }}
+      className={cn(
+        "flex max-h-[calc(100dvh-11rem)] min-h-0 min-w-0 flex-col rounded-xl border border-border border-t-4 bg-muted/20",
+        stageColumnAccent(index),
+        isOver && "border-primary/45 bg-primary/[0.05]",
+      )}
+    >
+      <div className="sticky top-0 z-10 flex items-center justify-between gap-2 rounded-t-[0.65rem] border-b border-border/80 bg-muted/50 px-2.5 py-2 backdrop-blur-sm">
+        <h2 id={`col-${column.id}`} className="truncate text-sm font-semibold tracking-tight">
+          {column.label}
+        </h2>
+        <p className={cn("rounded-full px-2 py-0.5 text-xs font-bold tabular-nums", stageTone(index))}>
+          {sorted.length}
+        </p>
+      </div>
+      <ul ref={setNodeRef} className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto p-2">
+        {visible.length === 0 ? (
+          <li className="rounded-lg border border-dashed border-border/80 bg-card/40 px-3 py-8 text-center text-sm text-muted-foreground">
+            Drop tasks here
+          </li>
+        ) : (
+          visible.map((task) => (
+            <DraggableCard
+              key={task.id}
+              task={task}
+              project={projects.find((item) => item.id === task.projectId)}
+              showProject={showProject}
+              onOpen={onOpen}
+            />
+          ))
+        )}
+        {hiddenCount > 0 ? (
+          <li>
+            <button
+              type="button"
+              className="w-full rounded-lg px-2 py-2 text-xs font-medium text-primary hover:bg-card focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+              onClick={() => setExpanded(true)}
+            >
+              Show {hiddenCount} more
+            </button>
+          </li>
+        ) : null}
+        {isDone && expanded && sorted.length > DONE_PREVIEW ? (
+          <li>
+            <button
+              type="button"
+              className="w-full rounded-lg px-2 py-2 text-xs font-medium text-muted-foreground hover:bg-card focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+              onClick={() => setExpanded(false)}
+            >
+              Show less
+            </button>
+          </li>
+        ) : null}
+      </ul>
+    </motion.section>
+  );
+}
 
 export function KanbanBoard({
   tasks,
   projects,
-  columns,
-  columnId,
+  columns = FIXED_STAGES.map((stage) => ({ id: stage.id, label: stage.name })),
+  columnId = (task) => normalizeStageId(task.stageId),
   showProject,
   onMove,
-  onStage,
+  onOpenTask,
 }: {
   tasks: Task[];
   projects: Project[];
-  columns: { id: string; label: string }[];
-  columnId: (task: Task) => string;
+  columns?: { id: string; label: string }[];
+  columnId?: (task: Task) => string;
   showProject: boolean;
   onMove: (id: string, columnId: string) => void;
-  onStage: (id: string, stageId: string) => void;
+  onOpenTask?: (taskId: string) => void;
+  onStage?: (id: string, stageId: string) => void;
 }) {
-  const [dragId, setDragId] = useState<string | null>(null);
-  const [overColumn, setOverColumn] = useState<string | null>(null);
+  const [activeId, setActiveId] = useState<string | null>(null);
+  const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 6 } }));
+  const activeTask = tasks.find((task) => task.id === activeId);
+
+  function handleDragStart(event: DragStartEvent) {
+    setActiveId(String(event.active.id));
+  }
+
+  function handleDragEnd(event: DragEndEvent) {
+    const { active, over } = event;
+    setActiveId(null);
+    if (!over) return;
+    const taskId = String(active.id);
+    const overId = String(over.id);
+    const nextStage = columns.some((column) => column.id === overId)
+      ? overId
+      : normalizeStageId(tasks.find((task) => task.id === overId)?.stageId ?? "");
+    if (!nextStage) return;
+    const current = normalizeStageId(tasks.find((task) => task.id === taskId)?.stageId ?? "");
+    if (current === nextStage) return;
+    onMove(taskId, nextStage);
+  }
 
   return (
-    <div className="grid min-w-0 grid-cols-[repeat(auto-fit,minmax(min(100%,15rem),1fr))] items-start gap-4">
-      {columns.map((column, index) => {
-        const cards = tasks.filter((task) => columnId(task) === column.id);
-        return (
-          <motion.section
-            key={column.id}
-            aria-labelledby={`col-${column.id}`}
-            initial={{ opacity: 0, y: 10 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ delay: index * 0.05, duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
-            onDragOver={(event) => {
-              event.preventDefault();
-              setOverColumn(column.id);
-            }}
-            onDragLeave={() => setOverColumn((current) => (current === column.id ? null : current))}
-            onDrop={(event) => {
-              event.preventDefault();
-              const id = event.dataTransfer.getData("text/plain");
-              if (id) onMove(id, column.id);
-              setDragId(null);
-              setOverColumn(null);
-            }}
-            className={cn(
-              "flex max-h-[70vh] min-h-72 min-w-0 flex-col rounded-xl border border-border bg-card shadow-[0_4px_20px_-4px_hsl(220_9%_15%/0.12)] transition-[border-color,background-color] duration-160",
-              overColumn === column.id && "border-primary/45 bg-primary/[0.04]",
-            )}
-          >
-            <div className="flex items-center justify-between gap-3 border-b border-border px-4 py-3">
-              <h2 id={`col-${column.id}`} className="truncate text-sm font-semibold">
-                {column.label}
-              </h2>
-              <p className={`rounded-full px-2 py-0.5 text-xs font-semibold tabular-nums ${stageTone(index)}`}>
-                {cards.length}
-              </p>
-            </div>
-            <ul className="flex min-h-0 flex-1 flex-col gap-2.5 overflow-y-auto p-3">
-              {cards.length === 0 ? (
-                <li className="rounded-lg border border-dashed border-border px-3 py-6 text-center text-sm text-muted-foreground">
-                  No tasks in this column.
-                </li>
-              ) : (
-                cards.map((task, cardIndex) => {
-                  const project = projects.find((item) => item.id === task.projectId);
-                  const stageIndex = project?.stages.findIndex((stage) => stage.id === task.stageId) ?? 0;
-                  const progress = subtaskProgress(task);
-                  return (
-                    <motion.li
-                      key={task.id}
-                      initial={{ opacity: 0, y: 6, scale: 0.98 }}
-                      animate={{ opacity: 1, y: 0, scale: 1 }}
-                      whileHover={{ y: -1 }}
-                      transition={{ delay: 0.06 + cardIndex * 0.035, duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
-                    >
-                      <article
-                        draggable
-                        onDragStart={(event) => {
-                          event.dataTransfer.setData("text/plain", task.id);
-                          event.dataTransfer.effectAllowed = "move";
-                          setDragId(task.id);
-                        }}
-                        onDragEnd={() => {
-                          setDragId(null);
-                          setOverColumn(null);
-                        }}
-                        className={cn(
-                          "rounded-lg border border-border bg-background px-3 py-3 transition-[border-color,box-shadow,opacity,transform] duration-160",
-                          dragId === task.id
-                            ? "scale-[0.98] rotate-1 opacity-45"
-                            : "hover:border-primary/40 hover:shadow-[0_8px_20px_-12px_rgba(0,0,0,0.28)]",
-                        )}
-                      >
-                        <div className="flex items-start justify-between gap-2">
-                          <h3 className="text-sm font-medium leading-5 text-pretty">
-                            <Link href={`/tasks/${task.id}`} className="hover:text-primary">
-                              {task.title}
-                            </Link>
-                          </h3>
-                          {project ? (
-                            <StageChipMenu
-                              value={task.stageId}
-                              label={task.title}
-                              stages={project.stages}
-                              toneClass={stageTones[Math.max(0, stageIndex) % stageTones.length]}
-                              onChange={(stageId) => onStage(task.id, stageId)}
-                            />
-                          ) : null}
-                        </div>
-                        {task.description ? (
-                          <p className="mt-1 text-xs leading-5 text-muted-foreground">
-                            {truncateText(stripHtml(task.description), 90)}
-                          </p>
-                        ) : null}
-                        {showProject && project ? (
-                          <p className="mt-2 text-xs font-medium text-primary">{project.name}</p>
-                        ) : null}
-                        <div className="mt-2 flex flex-wrap items-center gap-1.5">
-                          <span
-                            className={cn(
-                              "rounded-full px-2 py-0.5 text-[10px] font-semibold capitalize",
-                              priorityTone[task.priority],
-                            )}
-                          >
-                            {task.priority}
-                          </span>
-                          {task.tags.slice(0, 2).map((tag) => (
-                            <span
-                              key={tag}
-                              className="rounded-full bg-muted px-2 py-0.5 text-[10px] font-medium text-muted-foreground"
-                            >
-                              {tag}
-                            </span>
-                          ))}
-                        </div>
-                        <div className="mt-3 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-                          <UserAvatar userId={task.assigneeId} size="sm" />
-                          {task.dueDate ? <span>Due {formatDateLabel(task.dueDate)}</span> : null}
-                          {progress ? (
-                            <span>
-                              {progress.done}/{progress.total}
-                            </span>
-                          ) : null}
-                          {task.attachments.length > 0 ? <span>{task.attachments.length} files</span> : null}
-                          {task.comments.length > 0 ? <span>{task.comments.length} comments</span> : null}
-                        </div>
-                      </article>
-                    </motion.li>
-                  );
-                })
-              )}
-            </ul>
-          </motion.section>
-        );
-      })}
-    </div>
+    <DndContext sensors={sensors} onDragStart={handleDragStart} onDragEnd={handleDragEnd}>
+      <div className="w-full min-w-0">
+        <div className="grid w-full min-w-0 grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+          {columns.map((column, index) => (
+            <Column
+              key={column.id}
+              column={column}
+              index={index}
+              tasks={tasks.filter((task) => columnId(task) === column.id)}
+              projects={projects}
+              showProject={showProject}
+              onOpen={onOpenTask ?? (() => undefined)}
+            />
+          ))}
+        </div>
+      </div>
+      <DragOverlay dropAnimation={null}>
+        {activeTask ? (
+          <div className="w-64 rotate-1 rounded-xl border border-border bg-card px-3 py-2.5 shadow-lg">
+            <TaskCardContent
+              task={activeTask}
+              project={projects.find((item) => item.id === activeTask.projectId)}
+              showProject={showProject}
+            />
+          </div>
+        ) : null}
+      </DragOverlay>
+    </DndContext>
   );
 }
