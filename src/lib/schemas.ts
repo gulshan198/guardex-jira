@@ -19,7 +19,7 @@ export function truncateText(text: string, max = 120) {
 
 export const signInSchema = z.object({
   email: z.string().email("Enter a valid email."),
-  password: z.string().min(1, "Enter the sample password."),
+  password: z.string().min(1, "Enter your password."),
 });
 
 export const projectSchema = z.object({
@@ -34,7 +34,7 @@ export const taskSchema = z.object({
   description: z.string(),
   projectId: z.string().min(1, "Choose a project."),
   assigneeId: z.string().optional(),
-  stageId: z.string().min(1, "Choose a stage."),
+  stageId: z.string().optional(),
   priority: z.enum(["low", "medium", "high", "urgent"]),
   tags: z.array(z.string()),
   startDate: z.string().optional().nullable(),

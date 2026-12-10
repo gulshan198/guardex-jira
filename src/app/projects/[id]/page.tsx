@@ -1,10 +1,17 @@
-import { Suspense } from "react";
-import { ProjectBoard } from "@/components/project-board";
+"use client";
 
+import { useEffect } from "react";
+import { useRouter } from "next/navigation";
+
+/** Projects UI is hidden — keep route so old links redirect cleanly. */
 export default function ProjectBoardPage() {
+  const router = useRouter();
+  useEffect(() => {
+    router.replace("/tasks");
+  }, [router]);
   return (
-    <Suspense fallback={<p className="px-6 py-10 text-sm text-muted-foreground">Loading project…</p>}>
-      <ProjectBoard />
-    </Suspense>
+    <main className="flex min-h-dvh items-center justify-center text-sm text-muted-foreground">
+      Redirecting…
+    </main>
   );
 }

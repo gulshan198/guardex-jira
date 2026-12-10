@@ -1,8 +1,9 @@
 "use client";
 
 import { zodResolver } from "@hookform/resolvers/zod";
+import { Eye, EyeOff } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
 import { BrandLogo } from "@/components/brand-logo";
 import { ThemeToggle } from "@/components/theme-toggle";
@@ -10,22 +11,32 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { signInSchema, type SignInValues } from "@/lib/schemas";
-import { useTasks, users } from "@/lib/task-store";
+import { homePathForRole, useTasks } from "@/lib/task-store";
 
 export default function LoginPage() {
-  const { user, signIn } = useTasks();
+  const { user, authReady, signIn } = useTasks();
   const router = useRouter();
+  const [submitting, setSubmitting] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
   const form = useForm<SignInValues>({
     resolver: zodResolver(signInSchema),
     defaultValues: {
-      email: users[0].email,
-      password: "sample",
+      email: "",
+      password: "",
     },
   });
 
   useEffect(() => {
-    if (user) router.replace("/dashboard");
-  }, [router, user]);
+    if (authReady && user) router.replace(homePathForRole(user.role));
+  }, [authReady, router, user]);
+
+  if (!authReady) {
+    return (
+      <main className="flex min-h-dvh items-center justify-center text-sm text-muted-foreground">
+        Checking session…
+      </main>
+    );
+  }
 
   return (
     <main className="flex min-h-dvh flex-col bg-gradient-to-br from-background via-primary/5 to-primary/10 lg:flex-row">
@@ -36,7 +47,7 @@ export default function LoginPage() {
           <div>
             <h1 className="max-w-md text-4xl font-semibold tracking-[-0.03em] text-balance">Internal task management</h1>
             <p className="mt-4 max-w-sm text-base leading-6 text-white/90">
-              Projects, a board of every task, and a board for each project. For Guardex staff.
+              Admins track staff progress. Team members work their assigned tasks.
             </p>
           </div>
           <p className="text-sm text-white/80">Customers do not sign in here.</p>
@@ -51,20 +62,19 @@ export default function LoginPage() {
           <div className="text-center">
             <BrandLogo className="mx-auto" />
             <h2 className="mt-3 text-xl font-medium">Welcome to Guardex</h2>
-            <p className="mt-1 text-sm text-muted-foreground">
-              Sample password is <span className="font-semibold text-foreground">sample</span>.
-            </p>
+            <p className="mt-1 text-sm text-muted-foreground">Sign in with your staff account.</p>
           </div>
 
           <form
             className="mt-6 grid gap-3"
-            onSubmit={form.handleSubmit((values) => {
-              const message = signIn(values.email, values.password);
+            onSubmit={form.handleSubmit(async (values) => {
+              setSubmitting(true);
+              const message = await signIn(values.email, values.password);
+              setSubmitting(false);
               if (message) {
                 form.setError("root", { message });
                 return;
               }
-              router.push("/dashboard");
             })}
           >
             <div className="grid gap-1.5">
@@ -76,7 +86,23 @@ export default function LoginPage() {
             </div>
             <div className="grid gap-1.5">
               <Label htmlFor="password">Password</Label>
-              <Input id="password" type="password" autoComplete="current-password" {...form.register("password")} />
+              <div className="relative">
+                <Input
+                  id="password"
+                  type={showPassword ? "text" : "password"}
+                  autoComplete="current-password"
+                  className="pr-10"
+                  {...form.register("password")}
+                />
+                <button
+                  type="button"
+                  className="absolute top-1/2 right-2 -translate-y-1/2 rounded-md p-1.5 text-muted-foreground hover:text-foreground"
+                  aria-label={showPassword ? "Hide password" : "Show password"}
+                  onClick={() => setShowPassword((value) => !value)}
+                >
+                  {showPassword ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
+                </button>
+              </div>
               {form.formState.errors.password ? (
                 <p className="text-sm text-destructive">{form.formState.errors.password.message}</p>
               ) : null}
@@ -84,37 +110,10 @@ export default function LoginPage() {
             {form.formState.errors.root ? (
               <p className="text-sm text-destructive">{form.formState.errors.root.message}</p>
             ) : null}
-            <Button type="submit" className="mt-2 w-full">
-              Sign in
+            <Button type="submit" className="mt-2 w-full" disabled={submitting}>
+              {submitting ? "Signing in…" : "Sign in"}
             </Button>
           </form>
-
-          <div className="mt-6 border-t border-border pt-4">
-            <p className="text-center text-sm font-medium text-muted-foreground">Sample accounts</p>
-            <ul className="mt-3 space-y-2">
-              {users.map((person) => (
-                <li key={person.id}>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      form.setValue("email", person.email);
-                      form.setValue("password", "sample");
-                      form.clearErrors();
-                    }}
-                    className="flex w-full items-center justify-between gap-3 rounded-md border border-border bg-background px-3 py-2 text-left text-sm hover:border-primary/40 hover:bg-primary/5"
-                  >
-                    <span className="min-w-0">
-                      <span className="block font-medium">{person.name}</span>
-                      <span className="mt-0.5 block truncate text-xs text-muted-foreground">{person.email}</span>
-                    </span>
-                    <span className="shrink-0 rounded-full bg-primary/10 px-2 py-0.5 text-xs font-medium text-primary capitalize">
-                      {person.role}
-                    </span>
-                  </button>
-                </li>
-              ))}
-            </ul>
-          </div>
         </div>
       </section>
     </main>

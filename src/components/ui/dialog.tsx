@@ -12,6 +12,9 @@ const DialogClose = DialogPrimitive.Close;
 function DialogContent({
   className,
   children,
+  onPointerDownOutside,
+  onInteractOutside,
+  onEscapeKeyDown,
   ...props
 }: React.ComponentProps<typeof DialogPrimitive.Content>) {
   return (
@@ -19,9 +22,21 @@ function DialogContent({
       <DialogPrimitive.Overlay className="fixed inset-0 z-50 bg-black/50" />
       <DialogPrimitive.Content
         className={cn(
-          "fixed top-1/2 left-1/2 z-50 grid max-h-[min(92dvh,48rem)] w-[min(100%-2rem,40rem)] -translate-x-1/2 -translate-y-1/2 gap-4 overflow-y-auto rounded-xl border border-border bg-card p-6 text-foreground shadow-[0_16px_40px_-16px_rgba(0,0,0,0.45)]",
+          "fixed top-1/2 left-1/2 z-50 grid max-h-[min(92dvh,48rem)] w-[min(100%-2rem,40rem)] -translate-x-1/2 -translate-y-1/2 gap-4 overflow-hidden rounded-xl border border-border bg-card p-6 text-foreground shadow-[0_16px_40px_-16px_rgba(0,0,0,0.45)]",
           className,
         )}
+        onPointerDownOutside={(event) => {
+          event.preventDefault();
+          onPointerDownOutside?.(event);
+        }}
+        onInteractOutside={(event) => {
+          event.preventDefault();
+          onInteractOutside?.(event);
+        }}
+        onEscapeKeyDown={(event) => {
+          event.preventDefault();
+          onEscapeKeyDown?.(event);
+        }}
         {...props}
       >
         {children}

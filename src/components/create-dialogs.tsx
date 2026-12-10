@@ -1,12 +1,12 @@
 "use client";
 
 import { zodResolver } from "@hookform/resolvers/zod";
-import { Pencil } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import { ListTodo, Paperclip, Pencil, Plus, X } from "lucide-react";
+import { useState, type FormEventHandler, type ReactNode } from "react";
 import { Controller, useForm } from "react-hook-form";
 import { AttachmentList } from "@/components/attachment-list";
-import { PeopleMultiSelect } from "@/components/people-multi-select";
 import { RichTextEditor } from "@/components/rich-text";
+import { SearchableSelect } from "@/components/searchable-select";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -28,16 +28,17 @@ import {
   SheetHeader,
   SheetTitle,
 } from "@/components/ui/sheet";
-import { projectSchema, taskSchema, type ProjectValues, type TaskValues } from "@/lib/schemas";
+import { priorityDot, priorityTone } from "@/lib/task-meta";
+import { taskSchema, type TaskValues } from "@/lib/schemas";
 import {
   canAccessProject,
-  FIXED_STAGES,
   PRIORITY_OPTIONS,
   TAG_OPTIONS,
   users,
+  useTaskStore,
   useTasks,
   type Attachment,
-  type Project,
+  type Priority,
   type Stage,
   type Task,
 } from "@/lib/task-store";
@@ -51,6 +52,8 @@ function FormSurface({
   description,
   children,
   footer,
+  onSubmit,
+  contentClassName,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -59,17 +62,24 @@ function FormSurface({
   description: string;
   children: ReactNode;
   footer: ReactNode;
+  onSubmit?: FormEventHandler<HTMLFormElement>;
+  contentClassName?: string;
 }) {
+  const handleSubmit: FormEventHandler<HTMLFormElement> = (event) => {
+    event.preventDefault();
+    onSubmit?.(event);
+  };
+
   if (mode === "drawer") {
     return (
       <Sheet open={open} onOpenChange={onOpenChange}>
-        <SheetContent>
-          <form className="flex h-full flex-col" onSubmit={(event) => event.preventDefault()}>
+        <SheetContent className={contentClassName}>
+          <form className="flex h-full min-h-0 flex-col" onSubmit={handleSubmit}>
             <SheetHeader>
               <SheetTitle>{title}</SheetTitle>
               <SheetDescription>{description}</SheetDescription>
             </SheetHeader>
-            <SheetBody>{children}</SheetBody>
+            <SheetBody className="space-y-0">{children}</SheetBody>
             <SheetFooter>{footer}</SheetFooter>
           </form>
         </SheetContent>
@@ -79,193 +89,64 @@ function FormSurface({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent>
-        <form onSubmit={(event) => event.preventDefault()}>
-          <DialogHeader>
+      <DialogContent
+        className={cn(
+          "flex max-h-[min(92dvh,52rem)] w-[min(100%-1.5rem,42rem)] flex-col gap-0 overflow-hidden p-0",
+          contentClassName,
+        )}
+      >
+        <form className="flex min-h-0 flex-1 flex-col" onSubmit={handleSubmit}>
+          <DialogHeader className="shrink-0 border-b border-border px-6 py-5 pr-12">
             <DialogTitle>{title}</DialogTitle>
             <DialogDescription>{description}</DialogDescription>
           </DialogHeader>
-          <div className="mt-4">{children}</div>
-          <DialogFooter className="mt-5">{footer}</DialogFooter>
+          <div className="min-h-0 flex-1 overflow-y-auto px-6 py-5">{children}</div>
+          <DialogFooter className="shrink-0 border-t border-border bg-card px-6 py-4">{footer}</DialogFooter>
         </form>
       </DialogContent>
     </Dialog>
   );
 }
 
-function ProjectFormDialog({
-  open,
-  onOpenChange,
-  project,
-  mode = "dialog",
+function FormSection({
+  title,
+  icon,
+  children,
+  className,
 }: {
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
-  project?: Project;
-  mode?: "dialog" | "drawer";
+  title: string;
+  icon?: ReactNode;
+  children: ReactNode;
+  className?: string;
 }) {
-  const { user, createProject, updateProject } = useTasks();
-  const [error, setError] = useState<string | null>(null);
-  const form = useForm<ProjectValues>({
-    resolver: zodResolver(projectSchema),
-    values: project
-      ? {
-          name: project.name,
-          description: project.description,
-          leadId: project.leadId,
-          memberIds: project.memberIds,
-        }
-      : {
-          name: "",
-          description: "",
-          leadId: user?.id ?? users[0].id,
-          memberIds: users.map((person) => person.id),
-        },
-  });
-
-  const leadId = form.watch("leadId");
-  const memberIds = form.watch("memberIds");
-
-  if (user?.role !== "manager") return null;
-
-  const submit = form.handleSubmit((values) => {
-    const payload = {
-      ...values,
-      memberIds: [...new Set([values.leadId, ...values.memberIds])],
-    };
-    const message = project ? updateProject(project.id, payload) : createProject(payload);
-    if (message) {
-      setError(message);
-      return;
-    }
-    setError(null);
-    onOpenChange(false);
-  });
-
   return (
-    <FormSurface
-      open={open}
-      onOpenChange={onOpenChange}
-      mode={mode}
-      title={project ? "Edit project" : "New project"}
-      description="Set the lead and who can open this project. Stages are To do, In progress, Review, and Done."
-      footer={
-        <>
-          <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>
-            Cancel
-          </Button>
-          <Button type="button" onClick={() => void submit()}>
-            {project ? "Save project" : "Create project"}
-          </Button>
-        </>
-      }
-    >
-      <div className="grid gap-4">
-        <div className="grid gap-1.5">
-          <Label htmlFor="project-name">Name</Label>
-          <Input id="project-name" {...form.register("name")} />
-          {form.formState.errors.name ? (
-            <p className="text-sm text-destructive">{form.formState.errors.name.message}</p>
-          ) : null}
-        </div>
-        <div className="grid gap-1.5">
-          <Label>Description</Label>
-          <Controller
-            control={form.control}
-            name="description"
-            render={({ field }) => (
-              <RichTextEditor value={field.value} onChange={field.onChange} placeholder="What is this project for?" />
-            )}
-          />
-        </div>
-        <div className="grid gap-1.5">
-          <Label htmlFor="project-lead">Lead</Label>
-          <Controller
-            control={form.control}
-            name="leadId"
-            render={({ field }) => (
-              <Select
-                value={field.value}
-                onValueChange={(next) => {
-                  field.onChange(next);
-                  if (!memberIds.includes(next)) {
-                    form.setValue("memberIds", [...memberIds, next], { shouldValidate: true });
-                  }
-                }}
-              >
-                <SelectTrigger id="project-lead">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {users.map((person) => (
-                    <SelectItem key={person.id} value={person.id}>
-                      {person.name} · {person.role}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            )}
-          />
-        </div>
-        <div className="grid gap-1.5">
-          <Label>Who can access this project</Label>
-          <Controller
-            control={form.control}
-            name="memberIds"
-            render={({ field }) => (
-              <PeopleMultiSelect
-                value={field.value}
-                lockedIds={[leadId]}
-                onChange={(ids) => field.onChange([...new Set([leadId, ...ids])])}
-              />
-            )}
-          />
-          {form.formState.errors.memberIds ? (
-            <p className="text-sm text-destructive">{form.formState.errors.memberIds.message}</p>
-          ) : null}
-        </div>
-        <div className="rounded-lg border border-border bg-muted/40 px-3 py-2.5">
-          <p className="text-xs font-medium text-muted-foreground">Stages for every project</p>
-          <div className="mt-2 flex flex-wrap gap-1.5">
-            {FIXED_STAGES.map((stage) => (
-              <span key={stage.id} className="rounded-full bg-card px-2.5 py-1 text-xs font-semibold text-foreground">
-                {stage.name}
-              </span>
-            ))}
-          </div>
-        </div>
-        {error ? <p className="text-sm text-destructive">{error}</p> : null}
+    <section className={cn("grid gap-3", className)}>
+      <div className="flex items-center gap-2">
+        {icon ? <span className="text-muted-foreground">{icon}</span> : null}
+        <h3 className="text-sm font-semibold text-foreground">{title}</h3>
       </div>
-    </FormSurface>
+      {children}
+    </section>
   );
 }
 
-export function CreateProjectButton() {
-  const { user } = useTasks();
-  const [open, setOpen] = useState(false);
-  if (user?.role !== "manager") return null;
+function Field({
+  label,
+  htmlFor,
+  error,
+  children,
+}: {
+  label: string;
+  htmlFor?: string;
+  error?: string;
+  children: ReactNode;
+}) {
   return (
-    <>
-      <Button type="button" onClick={() => setOpen(true)}>
-        New project
-      </Button>
-      <ProjectFormDialog open={open} onOpenChange={setOpen} />
-    </>
-  );
-}
-
-export function EditProjectButton({ project }: { project: Project }) {
-  const { user } = useTasks();
-  const [open, setOpen] = useState(false);
-  if (user?.role !== "manager") return null;
-  return (
-    <>
-      <Button type="button" variant="outline" size="sm" onClick={() => setOpen(true)}>
-        <Pencil className="size-3.5" />
-        Edit
-      </Button>
-      <ProjectFormDialog open={open} onOpenChange={setOpen} project={project} mode="drawer" />
-    </>
+    <div className="grid gap-1.5">
+      <Label htmlFor={htmlFor}>{label}</Label>
+      {children}
+      {error ? <p className="text-sm text-destructive">{error}</p> : null}
+    </div>
   );
 }
 
@@ -283,11 +164,17 @@ function TaskFormDialog({
   mode?: "dialog" | "drawer";
 }) {
   const { user, projects, createTask, updateTask } = useTasks();
+  const staff = useTaskStore((state) => state.staff);
   const visible = projects.filter((project) => canAccessProject(user, project));
   const [attachments, setAttachments] = useState<Attachment[]>(task?.attachments ?? []);
+  const [subtasks, setSubtasks] = useState(task?.subtasks ?? []);
+  const [subtaskDraft, setSubtaskDraft] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
 
   const defaultProjectId = task?.projectId ?? projectId ?? visible[0]?.id ?? "";
+  const people = (staff.length ? staff : users).filter((person) => person.role === "user");
+  const defaultAssigneeId = task?.assigneeId ?? people[0]?.id ?? user?.id ?? "";
 
   const form = useForm<TaskValues>({
     resolver: zodResolver(taskSchema),
@@ -295,8 +182,8 @@ function TaskFormDialog({
       title: task?.title ?? "",
       description: task?.description ?? "",
       projectId: defaultProjectId,
-      assigneeId: task?.assigneeId ?? user?.id ?? "",
-      stageId: task?.stageId ?? FIXED_STAGES[0].id,
+      assigneeId: defaultAssigneeId,
+      stageId: task?.stageId ?? "todo",
       priority: task?.priority ?? "medium",
       tags: task?.tags ?? [],
       startDate: task?.startDate ?? "",
@@ -304,231 +191,260 @@ function TaskFormDialog({
     },
   });
 
-  const chosenProjectId = form.watch("projectId");
   const selectedTags = form.watch("tags");
-  const project = visible.find((item) => item.id === chosenProjectId) ?? visible[0];
-  const people = users.filter(
-    (person) => project && (project.memberIds.includes(person.id) || project.leadId === person.id),
-  );
-
+  const selectedPriority = form.watch("priority");
+  const peopleOptions = people.map((person) => ({
+    value: person.id,
+    label: person.name,
+    description: person.email,
+  }));
   if (!user) return null;
 
-  const submit = form.handleSubmit((values) => {
+  const close = () => {
+    if (saving) return;
+    onOpenChange(false);
+  };
+
+  const resetLocal = () => {
+    setAttachments(task?.attachments ?? []);
+    setSubtasks(task?.subtasks ?? []);
+    setSubtaskDraft("");
+    setError(null);
+    setSaving(false);
+  };
+
+  const addSubtaskDraft = () => {
+    const title = subtaskDraft.trim();
+    if (!title) return;
+    setSubtasks((prev) => [...prev, { id: `sub-${Date.now()}`, title, done: false }]);
+    setSubtaskDraft("");
+  };
+
+  const submit = form.handleSubmit(async (values) => {
+    setSaving(true);
+    setError(null);
     const payload = {
       title: values.title,
       description: values.description,
       projectId: values.projectId,
-      assigneeId: user.role === "member" ? user.id : values.assigneeId,
-      stageId: values.stageId,
+      assigneeId: user.role === "user" ? user.id : values.assigneeId,
+      stageId: task ? values.stageId : "todo",
       priority: values.priority,
       tags: values.tags,
       startDate: values.startDate || null,
       dueDate: values.dueDate || null,
       attachments,
+      subtasks,
     };
-    const message = task ? updateTask(task.id, payload) : createTask(payload);
+    const message = task ? await updateTask(task.id, payload) : await createTask(payload);
+    setSaving(false);
     if (message) {
       setError(message);
       return;
     }
-    setError(null);
-    onOpenChange(false);
+    close();
   });
 
   return (
     <FormSurface
       open={open}
       onOpenChange={(next) => {
+        if (!next && saving) return;
         onOpenChange(next);
-        if (next) {
-          setAttachments(task?.attachments ?? []);
-          setError(null);
-        }
+        if (next) resetLocal();
       }}
       mode={mode}
+      onSubmit={() => void submit()}
       title={task ? "Edit task" : "New task"}
       description={
-        user.role === "member"
-          ? "This task is assigned to you."
-          : "Assign it to someone who can open this project."
+        task
+          ? "Update details, checklist, and files. Stage stays where the board put it."
+          : "Starts in To do. Add the essentials first — checklist and files are optional."
       }
       footer={
         <>
-          <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>
+          <Button type="button" variant="ghost" onClick={close} disabled={saving}>
             Cancel
           </Button>
-          <Button type="button" onClick={() => void submit()}>
-            {task ? "Save task" : "Create task"}
+          <Button type="submit" disabled={saving}>
+            {saving ? (task ? "Saving…" : "Creating…") : task ? "Save task" : "Create task"}
           </Button>
         </>
       }
     >
-      <div className="grid gap-3">
-        <div className="grid gap-1.5">
-          <Label htmlFor="task-title">Title</Label>
-          <Input id="task-title" {...form.register("title")} />
-          {form.formState.errors.title ? (
-            <p className="text-sm text-destructive">{form.formState.errors.title.message}</p>
-          ) : null}
-        </div>
-        <div className="grid gap-1.5">
-          <Label>Description</Label>
-          <Controller
-            control={form.control}
-            name="description"
-            render={({ field }) => (
-              <RichTextEditor value={field.value} onChange={field.onChange} placeholder="What needs to be done?" />
-            )}
-          />
-        </div>
-        <div className="grid gap-1.5">
-          <Label htmlFor="task-project">Project</Label>
-          <Controller
-            control={form.control}
-            name="projectId"
-            render={({ field }) => (
-              <Select
-                value={field.value}
-                onValueChange={(next) => {
-                  field.onChange(next);
-                  const match = visible.find((item) => item.id === next);
-                  form.setValue("stageId", FIXED_STAGES[0].id);
-                  const assignee = form.getValues("assigneeId");
-                  if (
-                    user.role === "manager" &&
-                    match &&
-                    assignee !== match.leadId &&
-                    !match.memberIds.includes(assignee || "")
-                  ) {
-                    form.setValue("assigneeId", match.leadId);
-                  }
-                }}
-                disabled={Boolean(projectId) && !task}
-              >
-                <SelectTrigger id="task-project">
-                  <SelectValue placeholder="Choose a project" />
-                </SelectTrigger>
-                <SelectContent>
-                  {visible.map((item) => (
-                    <SelectItem key={item.id} value={item.id}>
-                      {item.name}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            )}
-          />
-        </div>
-        <div className="grid gap-1.5">
-          <Label htmlFor="task-stage">Stage</Label>
-          <Controller
-            control={form.control}
-            name="stageId"
-            render={({ field }) => (
-              <Select value={field.value} onValueChange={field.onChange}>
-                <SelectTrigger id="task-stage">
-                  <SelectValue placeholder="Choose a stage" />
-                </SelectTrigger>
-                <SelectContent>
-                  {FIXED_STAGES.map((stage) => (
-                    <SelectItem key={stage.id} value={stage.id}>
-                      {stage.name}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            )}
-          />
-        </div>
-        {user.role === "manager" ? (
-          <div className="grid gap-1.5">
-            <Label htmlFor="task-assignee">Assign to</Label>
+      <div className="grid gap-6">
+        <div className="grid gap-3">
+          <Field label="Title" htmlFor="task-title" error={form.formState.errors.title?.message}>
+            <Input
+              id="task-title"
+              autoFocus={!task}
+              placeholder="Short, action-oriented title"
+              {...form.register("title")}
+            />
+          </Field>
+          <Field label="Description">
             <Controller
               control={form.control}
-              name="assigneeId"
+              name="description"
               render={({ field }) => (
-                <Select value={field.value} onValueChange={field.onChange}>
-                  <SelectTrigger id="task-assignee">
-                    <SelectValue placeholder="Choose a person" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {people.map((person) => (
-                      <SelectItem key={person.id} value={person.id}>
-                        {person.name} · {person.role}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
+                <RichTextEditor
+                  value={field.value}
+                  onChange={field.onChange}
+                  placeholder="Context, acceptance notes, links…"
+                />
               )}
             />
+          </Field>
+          {/* projectId stays in form values for the API; project pages are hidden. */}
+          {user.role === "admin" ? (
+            <Field label="Assign to" htmlFor="task-assignee">
+              <Controller
+                control={form.control}
+                name="assigneeId"
+                render={({ field }) => (
+                  <SearchableSelect
+                    id="task-assignee"
+                    value={field.value || ""}
+                    onChange={field.onChange}
+                    options={peopleOptions}
+                    placeholder="Search people…"
+                    searchPlaceholder="Type a name or email"
+                    emptyText="No people match."
+                  />
+                )}
+              />
+            </Field>
+          ) : (
+            <Field label="Assign to">
+              <p className="flex h-10 items-center rounded-md border border-border bg-muted/40 px-3 text-sm">
+                {user.name}
+              </p>
+            </Field>
+          )}
+          {form.formState.errors.projectId ? (
+            <p className="text-sm text-destructive">{form.formState.errors.projectId.message}</p>
+          ) : null}
+          <Field label="Priority">
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-4" role="group" aria-label="Priority">
+              {PRIORITY_OPTIONS.map((priority) => {
+                const active = selectedPriority === priority;
+                return (
+                  <button
+                    key={priority}
+                    type="button"
+                    onClick={() => form.setValue("priority", priority as Priority, { shouldValidate: true })}
+                    className={cn(
+                      "inline-flex h-10 items-center justify-center gap-1.5 rounded-md border text-xs font-semibold capitalize transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none",
+                      active
+                        ? cn("border-transparent", priorityTone[priority])
+                        : "border-border bg-background text-muted-foreground hover:text-foreground",
+                    )}
+                  >
+                    <span className={cn("size-1.5 rounded-full", priorityDot[priority])} />
+                    {priority}
+                  </button>
+                );
+              })}
+            </div>
+          </Field>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <Field label="Start date" htmlFor="task-start">
+              <Input id="task-start" type="date" {...form.register("startDate")} />
+            </Field>
+            <Field label="Due date" htmlFor="task-due">
+              <Input id="task-due" type="date" {...form.register("dueDate")} />
+            </Field>
           </div>
-        ) : (
-          <p className="text-sm">Assigned to {user.name}</p>
-        )}
-        <div className="grid gap-1.5">
-          <Label htmlFor="task-priority">Priority</Label>
-          <Controller
-            control={form.control}
-            name="priority"
-            render={({ field }) => (
-              <Select value={field.value} onValueChange={field.onChange}>
-                <SelectTrigger id="task-priority">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {PRIORITY_OPTIONS.map((priority) => (
-                    <SelectItem key={priority} value={priority}>
-                      {priority.charAt(0).toUpperCase() + priority.slice(1)}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            )}
-          />
+          <Field label="Tags">
+            <div className="flex flex-wrap gap-1.5">
+              {TAG_OPTIONS.map((tag) => {
+                const active = selectedTags.includes(tag);
+                return (
+                  <button
+                    key={tag}
+                    type="button"
+                    onClick={() => {
+                      const next = active
+                        ? selectedTags.filter((item) => item !== tag)
+                        : [...selectedTags, tag];
+                      form.setValue("tags", next, { shouldValidate: true });
+                    }}
+                    className={cn(
+                      "rounded-full border px-2.5 py-1 text-xs font-medium transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none",
+                      active
+                        ? "border-primary bg-primary/10 text-primary"
+                        : "border-border bg-background text-muted-foreground hover:text-foreground",
+                    )}
+                  >
+                    {tag}
+                  </button>
+                );
+              })}
+            </div>
+          </Field>
         </div>
-        <div className="grid gap-1.5">
-          <Label>Tags</Label>
-          <div className="flex flex-wrap gap-1.5">
-            {TAG_OPTIONS.map((tag) => {
-              const active = selectedTags.includes(tag);
-              return (
-                <button
-                  key={tag}
-                  type="button"
-                  onClick={() => {
-                    const next = active
-                      ? selectedTags.filter((item) => item !== tag)
-                      : [...selectedTags, tag];
-                    form.setValue("tags", next, { shouldValidate: true });
-                  }}
+
+        <div className="border-t border-border" />
+
+
+        <FormSection title="Subtasks" icon={<ListTodo className="size-3.5" />}>
+          {subtasks.length > 0 ? (
+            <ul className="overflow-hidden rounded-lg border border-border">
+              {subtasks.map((sub, index) => (
+                <li
+                  key={sub.id}
                   className={cn(
-                    "rounded-full border px-2.5 py-1 text-xs font-medium transition-colors",
-                    active
-                      ? "border-primary bg-primary/10 text-primary"
-                      : "border-border bg-background text-muted-foreground hover:text-foreground",
+                    "flex items-center gap-2 px-3 py-2.5 text-sm",
+                    index > 0 && "border-t border-border",
                   )}
                 >
-                  {tag}
-                </button>
-              );
-            })}
+                  <span className="size-4 shrink-0 rounded border border-input bg-background" aria-hidden />
+                  <span className="min-w-0 flex-1 truncate">{sub.title}</span>
+                  <Button
+                    type="button"
+                    size="icon"
+                    variant="ghost"
+                    className="size-7 shrink-0"
+                    aria-label={`Remove ${sub.title}`}
+                    onClick={() => setSubtasks((prev) => prev.filter((item) => item.id !== sub.id))}
+                  >
+                    <X className="size-3.5" />
+                  </Button>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="text-sm text-muted-foreground">Break the work into checklist items.</p>
+          )}
+          <div className="flex gap-2">
+            <Input
+              value={subtaskDraft}
+              onChange={(event) => setSubtaskDraft(event.target.value)}
+              placeholder="Add a subtask"
+              aria-label="Add a subtask"
+              onKeyDown={(event) => {
+                if (event.key === "Enter") {
+                  event.preventDefault();
+                  addSubtaskDraft();
+                }
+              }}
+            />
+            <Button type="button" variant="outline" className="shrink-0" onClick={addSubtaskDraft}>
+              <Plus className="size-3.5" />
+              Add
+            </Button>
           </div>
-        </div>
-        <div className="grid gap-3 sm:grid-cols-2">
-          <div className="grid gap-1.5">
-            <Label htmlFor="task-start">Start date</Label>
-            <Input id="task-start" type="date" {...form.register("startDate")} />
-          </div>
-          <div className="grid gap-1.5">
-            <Label htmlFor="task-due">Should complete by</Label>
-            <Input id="task-due" type="date" {...form.register("dueDate")} />
-          </div>
-        </div>
-        <div className="grid gap-1.5">
-          <Label>Attachments</Label>
+        </FormSection>
+
+        <FormSection title="Attachments" icon={<Paperclip className="size-3.5" />}>
           <AttachmentList attachments={attachments} onChange={setAttachments} />
-        </div>
-        {error ? <p className="text-sm text-destructive">{error}</p> : null}
+        </FormSection>
+
+        {error ? (
+          <p role="alert" className="rounded-md border border-destructive/30 bg-todo px-3 py-2 text-sm text-todo-foreground">
+            {error}
+          </p>
+        ) : null}
       </div>
     </FormSurface>
   );
@@ -537,7 +453,7 @@ function TaskFormDialog({
 export function CreateTaskButton({ projectId }: { projectId?: string }) {
   const { user, projects } = useTasks();
   const [open, setOpen] = useState(false);
-  if (!user) return null;
+  if (!user || user.role !== "admin") return null;
   const visible = projects.filter((project) => canAccessProject(user, project));
   return (
     <>
@@ -552,8 +468,7 @@ export function CreateTaskButton({ projectId }: { projectId?: string }) {
 export function EditTaskButton({ task }: { task: Task }) {
   const { user } = useTasks();
   const [open, setOpen] = useState(false);
-  if (!user) return null;
-  if (user.role === "member" && task.assigneeId !== user.id) return null;
+  if (!user || user.role !== "admin") return null;
   return (
     <>
       <Button type="button" variant="outline" size="sm" onClick={() => setOpen(true)}>

@@ -58,7 +58,7 @@ export function TaskFilters({
   const people = peopleIds
     ? users.filter((person) => peopleIds.includes(person.id))
     : users.filter((person) =>
-        projects.some((project) => project.memberIds.includes(person.id) || project.leadId === person.id),
+        person.role === "user",
       );
 
   const activeCount = countActiveFilters(value, { ignoreStage: !showStage });

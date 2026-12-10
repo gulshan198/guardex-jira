@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { motion } from "motion/react";
 import { StageChipMenu } from "@/components/create-dialogs";
+import { ProjectLink } from "@/components/project-link";
 import { UserAvatar } from "@/components/user-avatar";
 import { stageTone, stageTones } from "@/lib/stage-tones";
 import { dueStatus, formatShortDate, priorityDot, priorityTone } from "@/lib/task-meta";
@@ -74,9 +75,7 @@ export function TaskTable({
                 {showProject ? (
                   <td className="px-4 py-3 text-muted-foreground">
                     {project ? (
-                      <Link href={`/projects/${project.id}`} className="hover:text-primary">
-                        {project.name}
-                      </Link>
+                      <ProjectLink projectId={project.id} name={project.name} />
                     ) : (
                       "—"
                     )}

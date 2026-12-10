@@ -1,10 +1,11 @@
 "use client";
 
 import Link from "next/link";
-import { CalendarDays, ExternalLink, Flag, FolderKanban, UserRound } from "lucide-react";
+import { CalendarDays, ExternalLink, Flag, UserRound } from "lucide-react";
 import { AttachmentList } from "@/components/attachment-list";
 import { ExpandableHtml } from "@/components/expandable-text";
 import { Button } from "@/components/ui/button";
+import { useToast } from "@/components/ui/toast";
 import {
   Sheet,
   SheetBody,
@@ -35,9 +36,9 @@ export function TaskPreviewDrawer({
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }) {
-  const { tasks, projects, toggleSubtask } = useTasks();
+  const { tasks, toggleSubtask } = useTasks();
+  const { toast } = useToast();
   const task = tasks.find((item) => item.id === taskId);
-  const project = projects.find((item) => item.id === task?.projectId);
   const stageIndex = task
     ? FIXED_STAGES.findIndex((stage) => stage.id === normalizeStageId(task.stageId))
     : -1;
@@ -47,11 +48,11 @@ export function TaskPreviewDrawer({
   return (
     <Sheet open={open && Boolean(task)} onOpenChange={onOpenChange}>
       <SheetContent className="sm:w-[min(100%,26rem)]">
-        {task && project ? (
+        {task ? (
           <>
             <SheetHeader className="space-y-0 gap-0 border-b-0 px-5 pb-0 pt-4 pr-12">
               <SheetDescription className="sr-only">
-                Preview of {task.title} in {project.name}
+                Preview of {task.title}
               </SheetDescription>
               <div className="flex flex-wrap items-center gap-1.5">
                 <span className={cn("rounded-full px-2 py-0.5 text-[11px] font-semibold", stageTone(Math.max(0, stageIndex)))}>
@@ -69,13 +70,6 @@ export function TaskPreviewDrawer({
                 ) : null}
               </div>
               <SheetTitle className="mt-2 text-lg leading-snug text-pretty">{task.title}</SheetTitle>
-              <Link
-                href={`/projects/${project.id}`}
-                className="mt-1 inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-primary"
-              >
-                <FolderKanban className="size-3.5" />
-                {project.name}
-              </Link>
             </SheetHeader>
 
             <SheetBody className="flex flex-col gap-0 px-0 py-0">
@@ -176,7 +170,18 @@ export function TaskPreviewDrawer({
                         <li key={sub.id} className={cn(index > 0 && "border-t border-border")}>
                           <button
                             type="button"
-                            onClick={() => toggleSubtask(task.id, sub.id)}
+                            onClick={() => {
+                              void (async () => {
+                                const message = await toggleSubtask(task.id, sub.id);
+                                if (message) {
+                                  toast({
+                                    title: "Could not update subtask",
+                                    description: message,
+                                    variant: "destructive",
+                                  });
+                                }
+                              })();
+                            }}
                             className="flex w-full items-center gap-2.5 px-3 py-2.5 text-left text-sm hover:bg-muted/40 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring focus-visible:outline-none"
                           >
                             <span

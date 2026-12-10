@@ -6,13 +6,13 @@ import { useTasks } from "@/lib/task-store";
 
 export default function SettingsPage() {
   const { user } = useTasks();
-  if (!user) return null;
 
   return (
     <AppShell title="Settings">
+      {!user ? null : (
       <div className="mx-auto grid max-w-xl gap-4">
         <section className="rounded-xl border border-border bg-card p-5">
-          <h2 className="text-sm font-semibold">Sample account</h2>
+          <h2 className="text-sm font-semibold">Account</h2>
           <dl className="mt-4 grid gap-3 text-sm">
             <div>
               <dt className="text-muted-foreground">Name</dt>
@@ -27,9 +27,6 @@ export default function SettingsPage() {
               <dd className="mt-1 font-medium capitalize">{user.role}</dd>
             </div>
           </dl>
-          <p className="mt-4 text-xs text-muted-foreground">
-            Account editing is off while this app uses sample data.
-          </p>
         </section>
         <section className="rounded-xl border border-border bg-card p-5">
           <div className="flex items-center justify-between gap-3">
@@ -41,6 +38,7 @@ export default function SettingsPage() {
           </div>
         </section>
       </div>
+      )}
     </AppShell>
   );
 }

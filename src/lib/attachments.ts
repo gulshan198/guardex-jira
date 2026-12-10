@@ -1,16 +1,8 @@
+import { jiraUploadAttachment } from "@/lib/jira-api";
 import type { Attachment } from "@/lib/task-store";
 
-export const maxAttachmentBytes = 100 * 1024 * 1024;
+export const maxAttachmentBytes = 25 * 1024 * 1024;
 export const maxAttachments = 4;
-
-function readFile(file: File) {
-  return new Promise<string>((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(String(reader.result));
-    reader.onerror = () => reject(new Error("Could not read that file."));
-    reader.readAsDataURL(file);
-  });
-}
 
 export async function readAttachments(
   list: FileList | null,
@@ -23,15 +15,25 @@ export async function readAttachments(
   const next = [...existing];
   for (const file of files) {
     if (file.size > maxAttachmentBytes) {
-      return { attachments: existing, error: `${file.name} is larger than 100 MB.` };
+      return {
+        attachments: existing,
+        error: `${file.name} is larger than ${Math.round(maxAttachmentBytes / (1024 * 1024))} MB.`,
+      };
     }
-    const url = await readFile(file);
-    next.push({
-      id: `file-${Date.now()}-${next.length}-${file.name}`,
-      name: file.name,
-      url,
-      mime: file.type || "application/octet-stream",
-    });
+    try {
+      const uploaded = await jiraUploadAttachment(file);
+      next.push({
+        id: uploaded.id || `file-${Date.now()}-${next.length}`,
+        name: uploaded.name || file.name,
+        url: uploaded.url || "",
+        mime: uploaded.mime || file.type || "application/octet-stream",
+        path: uploaded.path,
+        size: uploaded.size ?? file.size,
+      });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "Upload failed.";
+      return { attachments: existing, error: message };
+    }
   }
   return { attachments: next, error: null };
 }

@@ -8,7 +8,6 @@ import { KanbanBoard } from "@/components/kanban-board";
 import {
   applyTaskFilters,
   countActiveFilters,
-  emptyTaskFilters,
   filtersFromSearchParams,
   searchParamsFromFilters,
   TaskFilters,
@@ -17,33 +16,53 @@ import {
 import { TaskPreviewDrawer } from "@/components/task-preview-drawer";
 import { TaskTable } from "@/components/task-table";
 import { ViewToggle, type BoardView } from "@/components/view-toggle";
-import { canAccessProject, FIXED_STAGES, normalizeStageId, useTasks } from "@/lib/task-store";
+import { useToast } from "@/components/ui/toast";
+import {
+  canAccessProject,
+  canSeeTask,
+  FIXED_STAGES,
+  normalizeStageId,
+  useTasks,
+} from "@/lib/task-store";
 
 function TasksPageContent() {
   const { user, projects, tasks, moveTask } = useTasks();
+  const { toast } = useToast();
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
+  const isAdmin = user?.role === "admin";
   const [view, setView] = useState<BoardView>(() =>
     searchParams.get("view") === "table" ? "table" : "board",
   );
-  const [filters, setFilters] = useState<TaskFilterState>(() => filtersFromSearchParams(searchParams));
+  const [filters, setFilters] = useState<TaskFilterState>(() =>
+    isAdmin ? filtersFromSearchParams(searchParams) : filtersFromSearchParams(new URLSearchParams()),
+  );
   const [previewId, setPreviewId] = useState<string | null>(null);
   const [, startTransition] = useTransition();
 
   const visibleProjects = projects.filter((project) => canAccessProject(user, project));
+  // Show assigned/visible tasks even when the projects list failed or is empty.
+  const scopedTasks = useMemo(
+    () => tasks.filter((task) => canSeeTask(user, task)),
+    [tasks, user],
+  );
+
+  async function handleMove(id: string, stageId: string) {
+    const message = await moveTask(id, stageId);
+    if (message) {
+      toast({ title: "Could not move task", description: message, variant: "destructive" });
+    }
+  }
   const boardFilters = view === "board" ? { ...filters, stageId: "all" as const } : filters;
   const visibleTasks = useMemo(
-    () =>
-      applyTaskFilters(
-        tasks.filter((task) => visibleProjects.some((project) => project.id === task.projectId)),
-        boardFilters,
-      ),
-    [boardFilters, tasks, visibleProjects],
+    () => (isAdmin ? applyTaskFilters(scopedTasks, boardFilters) : scopedTasks),
+    [boardFilters, isAdmin, scopedTasks],
   );
-  const activeFilterCount = countActiveFilters(filters, { ignoreStage: view === "board" });
+  const activeFilterCount = isAdmin ? countActiveFilters(filters, { ignoreStage: view === "board" }) : 0;
 
   useEffect(() => {
+    if (!isAdmin) return;
     const next = searchParamsFromFilters(filters);
     if (view === "table") next.set("view", "table");
     const upcoming = next.toString();
@@ -51,7 +70,7 @@ function TasksPageContent() {
     if (current !== upcoming) {
       router.replace(upcoming ? `${pathname}?${upcoming}` : pathname, { scroll: false });
     }
-  }, [filters, pathname, router, view]);
+  }, [filters, isAdmin, pathname, router, view]);
 
   function updateFilters(next: TaskFilterState) {
     setFilters(next);
@@ -63,13 +82,20 @@ function TasksPageContent() {
       hidePageHeading
       action={
         <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-          <TaskFilters
-            value={filters}
-            onChange={updateFilters}
-            projects={visibleProjects}
-            showStage={view === "table"}
-            className="min-w-0 flex-1"
-          />
+          {isAdmin ? (
+            <TaskFilters
+              value={filters}
+              onChange={updateFilters}
+              projects={visibleProjects}
+              showProject={false}
+              showStage={view === "table"}
+              className="min-w-0 flex-1"
+            />
+          ) : (
+            <div className="min-w-0 flex-1">
+              <p className="text-sm text-muted-foreground">Your assigned tasks</p>
+            </div>
+          )}
           <div className="flex shrink-0 flex-wrap items-center gap-2.5">
             {activeFilterCount > 0 ? (
               <p className="text-xs text-muted-foreground">
@@ -77,7 +103,7 @@ function TasksPageContent() {
               </p>
             ) : null}
             <ViewToggle value={view} onChange={setView} />
-            <CreateTaskButton />
+            {isAdmin ? <CreateTaskButton /> : null}
           </div>
         </div>
       }
@@ -86,17 +112,18 @@ function TasksPageContent() {
         <TaskTable
           tasks={visibleTasks}
           projects={visibleProjects}
-          onStageChange={(id, stageId) => startTransition(() => moveTask(id, stageId))}
+          showProject={false}
+          onStageChange={(id, stageId) => startTransition(() => void handleMove(id, stageId))}
         />
       ) : (
         <KanbanBoard
           tasks={visibleTasks}
           projects={visibleProjects}
-          showProject
+          showProject={false}
           columns={FIXED_STAGES.map((stage) => ({ id: stage.id, label: stage.name }))}
           columnId={(task) => normalizeStageId(task.stageId)}
           onMove={(id, stageId) => {
-            startTransition(() => moveTask(id, stageId));
+            startTransition(() => void handleMove(id, stageId));
           }}
           onOpenTask={setPreviewId}
         />

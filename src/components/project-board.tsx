@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useMemo, useState, useTransition } from "react";
 import { AppShell } from "@/components/app-shell";
-import { CreateTaskButton, EditProjectButton } from "@/components/create-dialogs";
+import { CreateTaskButton } from "@/components/create-dialogs";
 import { ExpandableHtml } from "@/components/expandable-text";
 import { KanbanBoard } from "@/components/kanban-board";
 import {
@@ -19,7 +19,8 @@ import { TaskTable } from "@/components/task-table";
 import { AvatarGroup, UserAvatar } from "@/components/user-avatar";
 import { ViewToggle, type BoardView } from "@/components/view-toggle";
 import { stageTone } from "@/lib/stage-tones";
-import { canAccessProject, FIXED_STAGES, useTasks } from "@/lib/task-store";
+import { useToast } from "@/components/ui/toast";
+import { canAccessProject, canSeeTask, FIXED_STAGES, useTasks } from "@/lib/task-store";
 
 function formatWhen(iso: string) {
   return new Intl.DateTimeFormat("en", {
@@ -33,6 +34,7 @@ export function ProjectBoard() {
   const params = useParams<{ id: string }>();
   const id = Array.isArray(params.id) ? params.id[0] : params.id;
   const { user, projects, tasks, moveTask } = useTasks();
+  const { toast } = useToast();
   const [view, setView] = useState<BoardView>("table");
   const [filters, setFilters] = useState<TaskFilterState>(emptyTaskFilters);
   const [previewId, setPreviewId] = useState<string | null>(null);
@@ -44,8 +46,8 @@ export function ProjectBoard() {
       <AppShell title="Project">
         <p className="text-sm text-muted-foreground">
           That project is not in your workspace.{" "}
-          <Link href="/projects" className="font-medium text-primary">
-            Back to projects
+          <Link href="/tasks" className="font-medium text-primary">
+            Back to tasks
           </Link>
         </p>
       </AppShell>
@@ -55,9 +57,20 @@ export function ProjectBoard() {
   const boardFilters =
     view === "board" ? { ...filters, projectId: "all" as const, stageId: "all" as const } : { ...filters, projectId: "all" as const };
   const scoped = useMemo(
-    () => applyTaskFilters(tasks.filter((task) => task.projectId === project.id), boardFilters),
-    [boardFilters, project.id, tasks],
+    () =>
+      applyTaskFilters(
+        tasks.filter((task) => task.projectId === project.id && canSeeTask(user, task)),
+        boardFilters,
+      ),
+    [boardFilters, project.id, tasks, user],
   );
+
+  async function handleMove(taskId: string, stageId: string) {
+    const message = await moveTask(taskId, stageId);
+    if (message) {
+      toast({ title: "Could not move task", description: message, variant: "destructive" });
+    }
+  }
   const activeFilterCount = countActiveFilters(filters, { ignoreStage: view === "board" });
 
   return (
@@ -65,10 +78,9 @@ export function ProjectBoard() {
       title={project.name}
       action={
         <div className="flex flex-wrap items-center gap-2">
-          <Link href="/projects" className="text-sm font-medium text-primary">
-            All projects
+          <Link href="/dashboard" className="text-sm font-medium text-primary">
+            Dashboard
           </Link>
-          <EditProjectButton project={project} />
           <CreateTaskButton projectId={project.id} />
         </div>
       }
@@ -99,13 +111,9 @@ export function ProjectBoard() {
                 </div>
               </div>
             </div>
-            <div className="flex items-center gap-2.5">
-              <div className="min-w-0">
-                <p className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">Created by</p>
-                <div className="mt-1">
-                  <UserAvatar userId={project.createdById} size="sm" />
-                </div>
-              </div>
+            <div>
+              <p className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">Status</p>
+              <p className="mt-1 font-medium capitalize">{project.status}</p>
             </div>
             <div>
               <p className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">Created</p>
@@ -153,14 +161,14 @@ export function ProjectBoard() {
           tasks={scoped}
           projects={projects}
           showProject={false}
-          onStageChange={(id, stageId) => startTransition(() => moveTask(id, stageId))}
+          onStageChange={(id, stageId) => startTransition(() => void handleMove(id, stageId))}
         />
       ) : (
         <KanbanBoard
           tasks={scoped}
           projects={projects}
           showProject={false}
-          onMove={(taskId, stageId) => startTransition(() => moveTask(taskId, stageId))}
+          onMove={(taskId, stageId) => startTransition(() => void handleMove(taskId, stageId))}
           onOpenTask={setPreviewId}
         />
       )}

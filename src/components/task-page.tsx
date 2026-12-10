@@ -4,8 +4,9 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { Check, Plus, Trash2 } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Controller, useForm } from "react-hook-form";
+import { useQueryClient } from "@tanstack/react-query";
 import { AppShell } from "@/components/app-shell";
 import { AttachmentList } from "@/components/attachment-list";
 import { EditTaskButton } from "@/components/create-dialogs";
@@ -14,13 +15,16 @@ import { RichTextEditor, RichTextView } from "@/components/rich-text";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { useToast } from "@/components/ui/toast";
 import { UserAvatar } from "@/components/user-avatar";
+import { jiraKeys, useJiraTaskQuery } from "@/lib/jira-queries";
 import { commentSchema, type CommentValues } from "@/lib/schemas";
 import { stageTone } from "@/lib/stage-tones";
 import { formatDateLabel, priorityTone } from "@/lib/task-meta";
 import {
-  canAccessProject,
   canEditTask,
+  canSeeTask,
+  canToggleSubtask,
   FIXED_STAGES,
   normalizeStageId,
   personName,
@@ -46,7 +50,7 @@ function CommentComposer({
   placeholder = "Write a comment…",
   submitLabel = "Post comment",
 }: {
-  onSubmit: (body: string, attachments: Attachment[]) => string | null;
+  onSubmit: (body: string, attachments: Attachment[]) => string | null | Promise<string | null | void>;
   placeholder?: string;
   submitLabel?: string;
 }) {
@@ -60,8 +64,8 @@ function CommentComposer({
   return (
     <form
       className="grid gap-2"
-      onSubmit={form.handleSubmit((values) => {
-        const message = onSubmit(values.body, attachments);
+      onSubmit={form.handleSubmit(async (values) => {
+        const message = await onSubmit(values.body, attachments);
         if (message) {
           setError(message);
           return;
@@ -131,7 +135,8 @@ function SubtaskPanel({ task }: { task: Task }) {
   const { user, addSubtask, toggleSubtask, removeSubtask } = useTasks();
   const [draft, setDraft] = useState("");
   const [error, setError] = useState<string | null>(null);
-  const editable = canEditTask(user, task);
+  const canManage = canEditTask(user, task);
+  const canToggle = canToggleSubtask(user, task);
   const progress = subtaskProgress(task);
 
   return (
@@ -154,7 +159,9 @@ function SubtaskPanel({ task }: { task: Task }) {
       ) : null}
       <ul className="mt-4 grid gap-2">
         {task.subtasks.length === 0 ? (
-          <li className="text-sm text-muted-foreground">No subtasks yet. Track checklist items here.</li>
+          <li className="text-sm text-muted-foreground">
+            {canManage ? "No subtasks yet. Track checklist items here." : "No subtasks yet."}
+          </li>
         ) : (
           task.subtasks.map((sub) => (
             <li
@@ -163,13 +170,20 @@ function SubtaskPanel({ task }: { task: Task }) {
             >
               <button
                 type="button"
-                disabled={!editable}
-                onClick={() => toggleSubtask(task.id, sub.id)}
+                disabled={!canToggle}
+                onClick={() => {
+                  void (async () => {
+                    const message = await toggleSubtask(task.id, sub.id);
+                    if (message) setError(message);
+                    else setError(null);
+                  })();
+                }}
                 className={cn(
                   "inline-flex size-5 shrink-0 items-center justify-center rounded border",
                   sub.done
                     ? "border-primary bg-primary text-primary-foreground"
                     : "border-input bg-card text-transparent",
+                  !canToggle && "opacity-60",
                 )}
                 aria-label={sub.done ? "Mark incomplete" : "Mark complete"}
               >
@@ -178,10 +192,16 @@ function SubtaskPanel({ task }: { task: Task }) {
               <span className={cn("min-w-0 flex-1 text-sm", sub.done && "text-muted-foreground line-through")}>
                 {sub.title}
               </span>
-              {editable ? (
+              {canManage ? (
                 <button
                   type="button"
-                  onClick={() => removeSubtask(task.id, sub.id)}
+                  onClick={() => {
+                    void (async () => {
+                      const message = await removeSubtask(task.id, sub.id);
+                      if (message) setError(message);
+                      else setError(null);
+                    })();
+                  }}
                   className="rounded p-1 text-muted-foreground hover:text-destructive"
                   aria-label="Remove subtask"
                 >
@@ -192,18 +212,20 @@ function SubtaskPanel({ task }: { task: Task }) {
           ))
         )}
       </ul>
-      {editable ? (
+      {canManage ? (
         <form
           className="mt-4 flex gap-2"
           onSubmit={(event) => {
             event.preventDefault();
-            const message = addSubtask(task.id, draft);
-            if (message) {
-              setError(message);
-              return;
-            }
-            setDraft("");
-            setError(null);
+            void (async () => {
+              const message = await addSubtask(task.id, draft);
+              if (message) {
+                setError(message);
+                return;
+              }
+              setDraft("");
+              setError(null);
+            })();
           }}
         >
           <Input
@@ -226,18 +248,56 @@ function SubtaskPanel({ task }: { task: Task }) {
   );
 }
 
+function normalizeTask(raw: Task): Task {
+  return {
+    ...raw,
+    history: raw.history ?? [],
+    comments: raw.comments ?? [],
+    subtasks: raw.subtasks ?? [],
+    attachments: raw.attachments ?? [],
+    tags: raw.tags ?? [],
+  };
+}
+
 export function TaskPage() {
   const params = useParams<{ id: string }>();
   const id = Array.isArray(params.id) ? params.id[0] : params.id;
-  const { user, projects, tasks, moveTask, addComment } = useTasks();
-  const task = tasks.find((item) => item.id === id);
-  const project = projects.find((item) => item.id === task?.projectId);
+  const { user, tasks, moveTask, addComment } = useTasks();
+  const { toast } = useToast();
+  const queryClient = useQueryClient();
+  const detailQuery = useJiraTaskQuery(id, Boolean(user));
+  const listTask = tasks.find((item) => item.id === id);
+  const task = useMemo(() => {
+    const detail = detailQuery.data as Task | undefined;
+    // Prefer the live store/list snapshot so subtask patches show without a refresh.
+    const raw = listTask ? (detail ? { ...detail, ...listTask } : listTask) : detail;
+    return raw ? normalizeTask(raw) : null;
+  }, [detailQuery.data, listTask]);
+
+  useEffect(() => {
+    if (!detailQuery.data) return;
+    const detail = normalizeTask(detailQuery.data as Task);
+    queryClient.setQueryData(jiraKeys.tasks, (old) => {
+      if (!Array.isArray(old)) return [detail];
+      const exists = old.some((item) => (item as Task).id === detail.id);
+      if (!exists) return [detail, ...old];
+      return old.map((item) => ((item as Task).id === detail.id ? { ...(item as Task), ...detail } : item));
+    });
+  }, [detailQuery.data, queryClient]);
   const stageIndex = useMemo(
     () => (task ? FIXED_STAGES.findIndex((stage) => stage.id === normalizeStageId(task.stageId)) : -1),
     [task],
   );
 
-  if (!task || !project || !canAccessProject(user, project)) {
+  if (detailQuery.isPending && !listTask) {
+    return (
+      <AppShell title="Task">
+        <p className="text-sm text-muted-foreground">Loading task…</p>
+      </AppShell>
+    );
+  }
+
+  if (!task || !canSeeTask(user, task)) {
     return (
       <AppShell title="Task">
         <p className="text-sm text-muted-foreground">
@@ -255,9 +315,6 @@ export function TaskPage() {
       title={task.title}
       action={
         <div className="flex flex-wrap items-center gap-2">
-          <Link href={`/projects/${project.id}`} className="text-sm font-medium text-primary">
-            {project.name}
-          </Link>
           {canEditTask(user, task) ? <EditTaskButton task={task} /> : null}
         </div>
       }
@@ -270,7 +327,18 @@ export function TaskPage() {
               <li key={stage.id} className="flex items-center gap-2">
                 <button
                   type="button"
-                  onClick={() => moveTask(task.id, stage.id)}
+                  onClick={() => {
+                    void (async () => {
+                      const message = await moveTask(task.id, stage.id);
+                      if (message) {
+                        toast({
+                          title: "Could not move task",
+                          description: message,
+                          variant: "destructive",
+                        });
+                      }
+                    })();
+                  }}
                   className={`rounded-full px-3 py-1.5 text-xs font-semibold transition-colors ${
                     active ? stageTone(index) : "bg-muted text-muted-foreground hover:text-foreground"
                   }`}
@@ -312,19 +380,15 @@ export function TaskPage() {
             <div className="mt-5 border-t border-border pt-5">
               <Label className="mb-2 block">Add a comment</Label>
               <CommentComposer
-                onSubmit={(body, attachments) => addComment(task.id, { body, parentId: null, attachments })}
+                onSubmit={async (body, attachments) =>
+                  addComment(task.id, { body, parentId: null, attachments })
+                }
               />
             </div>
           </section>
         </div>
 
         <aside className="grid gap-4 rounded-xl border border-border bg-card p-4 text-sm">
-          <div>
-            <p className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">Project</p>
-            <Link href={`/projects/${project.id}`} className="mt-1 block font-medium text-primary">
-              {project.name}
-            </Link>
-          </div>
           <div>
             <p className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">Assignee</p>
             <div className="mt-1.5">
