@@ -6,7 +6,6 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
 import { BrandLogo } from "@/components/brand-logo";
-import { ThemeToggle } from "@/components/theme-toggle";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -55,9 +54,6 @@ export default function LoginPage() {
       </section>
 
       <section className="relative flex flex-1 items-center justify-center px-4 py-8 sm:px-6 sm:py-12">
-        <div className="absolute top-4 right-4 sm:top-6 sm:right-6">
-          <ThemeToggle />
-        </div>
         <div className="w-full max-w-md rounded-xl border border-border bg-card p-5 shadow-[0_10px_30px_-12px_rgba(0,0,0,0.18)] sm:p-8">
           <div className="text-center">
             <BrandLogo className="mx-auto" />

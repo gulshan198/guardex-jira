@@ -2,7 +2,7 @@
 
 import { zodResolver } from "@hookform/resolvers/zod";
 import { ListTodo, Paperclip, Pencil, Plus, X } from "lucide-react";
-import { useState, type FormEventHandler, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type FormEventHandler, type ReactNode } from "react";
 import { Controller, useForm } from "react-hook-form";
 import { AttachmentList } from "@/components/attachment-list";
 import { RichTextEditor } from "@/components/rich-text";
@@ -176,9 +176,8 @@ function TaskFormDialog({
   const people = (staff.length ? staff : users).filter((person) => person.role === "user");
   const defaultAssigneeId = task?.assigneeId ?? people[0]?.id ?? user?.id ?? "";
 
-  const form = useForm<TaskValues>({
-    resolver: zodResolver(taskSchema),
-    values: {
+  const defaults = useMemo<TaskValues>(
+    () => ({
       title: task?.title ?? "",
       description: task?.description ?? "",
       projectId: defaultProjectId,
@@ -188,29 +187,49 @@ function TaskFormDialog({
       tags: task?.tags ?? [],
       startDate: task?.startDate ?? "",
       dueDate: task?.dueDate ?? "",
-    },
+    }),
+    [task, defaultProjectId, defaultAssigneeId],
+  );
+
+  const form = useForm<TaskValues>({
+    resolver: zodResolver(taskSchema),
+    defaultValues: defaults,
   });
 
   const selectedTags = form.watch("tags");
   const selectedPriority = form.watch("priority");
+  const projectOptions = visible.map((item) => ({
+    value: item.id,
+    label: item.name,
+    description: item.status,
+  }));
   const peopleOptions = people.map((person) => ({
     value: person.id,
     label: person.name,
     description: person.email,
   }));
-  if (!user) return null;
 
-  const close = () => {
-    if (saving) return;
-    onOpenChange(false);
-  };
-
-  const resetLocal = () => {
+  const resetAll = () => {
+    form.reset(defaults);
     setAttachments(task?.attachments ?? []);
     setSubtasks(task?.subtasks ?? []);
     setSubtaskDraft("");
     setError(null);
     setSaving(false);
+  };
+
+  useEffect(() => {
+    if (!open) return;
+    resetAll();
+    // Reset only when the dialog opens (or the edited task identity changes).
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- intentional open-driven reset
+  }, [open, task?.id]);
+
+  if (!user) return null;
+
+  const close = () => {
+    if (saving) return;
+    onOpenChange(false);
   };
 
   const addSubtaskDraft = () => {
@@ -242,6 +261,7 @@ function TaskFormDialog({
       setError(message);
       return;
     }
+    if (!task) resetAll();
     close();
   });
 
@@ -250,8 +270,8 @@ function TaskFormDialog({
       open={open}
       onOpenChange={(next) => {
         if (!next && saving) return;
+        if (!next && !task) resetAll();
         onOpenChange(next);
-        if (next) resetLocal();
       }}
       mode={mode}
       onSubmit={() => void submit()}
@@ -295,7 +315,27 @@ function TaskFormDialog({
               )}
             />
           </Field>
-          {/* projectId stays in form values for the API; project pages are hidden. */}
+          <Field
+            label="Project"
+            htmlFor="task-project"
+            error={form.formState.errors.projectId?.message}
+          >
+            <Controller
+              control={form.control}
+              name="projectId"
+              render={({ field }) => (
+                <SearchableSelect
+                  id="task-project"
+                  value={field.value || ""}
+                  onChange={field.onChange}
+                  options={projectOptions}
+                  placeholder="Search projects…"
+                  searchPlaceholder="Type a project name"
+                  emptyText="No projects match."
+                />
+              )}
+            />
+          </Field>
           {user.role === "admin" ? (
             <Field label="Assign to" htmlFor="task-assignee">
               <Controller
@@ -321,9 +361,6 @@ function TaskFormDialog({
               </p>
             </Field>
           )}
-          {form.formState.errors.projectId ? (
-            <p className="text-sm text-destructive">{form.formState.errors.projectId.message}</p>
-          ) : null}
           <Field label="Priority">
             <div className="grid grid-cols-2 gap-2 sm:grid-cols-4" role="group" aria-label="Priority">
               {PRIORITY_OPTIONS.map((priority) => {

@@ -10,11 +10,12 @@ import {
   useSensors,
   type DragEndEvent,
   type DragStartEvent,
+  type DragCancelEvent,
 } from "@dnd-kit/core";
 import { CSS } from "@dnd-kit/utilities";
 import { CalendarDays, CheckSquare, MessageSquare, Paperclip } from "lucide-react";
 import { motion } from "motion/react";
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { UserAvatar } from "@/components/user-avatar";
 import { stageColumnAccent, stageTone } from "@/lib/stage-tones";
 import { dueStatus, priorityDot, sortTasksForBoard } from "@/lib/task-meta";
@@ -145,7 +146,9 @@ function DraggableCard({
     data: { type: "task", taskId: task.id, stageId: normalizeStageId(task.stageId) },
   });
 
-  if (isDragging) suppressClick.current = true;
+  useEffect(() => {
+    if (isDragging) suppressClick.current = true;
+  }, [isDragging]);
 
   return (
     <li ref={setNodeRef} style={{ transform: CSS.Translate.toString(transform) }} className="min-w-0">
@@ -154,9 +157,12 @@ function DraggableCard({
         {...attributes}
         tabIndex={0}
         role="button"
-        onClick={() => {
-          if (suppressClick.current) {
+        onClick={(event) => {
+          // Ignore the click that fires right after a drag/drop.
+          if (suppressClick.current || event.defaultPrevented) {
             suppressClick.current = false;
+            event.preventDefault();
+            event.stopPropagation();
             return;
           }
           onOpen(task.id);
@@ -284,15 +290,22 @@ export function KanbanBoard({
   onStage?: (id: string, stageId: string) => void;
 }) {
   const [activeId, setActiveId] = useState<string | null>(null);
-  const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 6 } }));
+  const ignoreOpenUntil = useRef(0);
+  const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 10 } }));
   const activeTask = tasks.find((task) => task.id === activeId);
 
   function handleDragStart(event: DragStartEvent) {
     setActiveId(String(event.active.id));
   }
 
+  function suppressNextCardClick() {
+    // Pointerup after a drag still synthesizes a click — block preview open briefly.
+    ignoreOpenUntil.current = Date.now() + 250;
+  }
+
   function handleDragEnd(event: DragEndEvent) {
     const { active, over } = event;
+    suppressNextCardClick();
     setActiveId(null);
     if (!over) return;
     const taskId = String(active.id);
@@ -306,8 +319,23 @@ export function KanbanBoard({
     onMove(taskId, nextStage);
   }
 
+  function handleDragCancel(_event: DragCancelEvent) {
+    suppressNextCardClick();
+    setActiveId(null);
+  }
+
+  function handleOpen(taskId: string) {
+    if (Date.now() < ignoreOpenUntil.current) return;
+    onOpenTask?.(taskId);
+  }
+
   return (
-    <DndContext sensors={sensors} onDragStart={handleDragStart} onDragEnd={handleDragEnd}>
+    <DndContext
+      sensors={sensors}
+      onDragStart={handleDragStart}
+      onDragEnd={handleDragEnd}
+      onDragCancel={handleDragCancel}
+    >
       <div className="w-full min-w-0">
         <div className="grid w-full min-w-0 grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
           {columns.map((column, index) => (
@@ -318,7 +346,7 @@ export function KanbanBoard({
               tasks={tasks.filter((task) => columnId(task) === column.id)}
               projects={projects}
               showProject={showProject}
-              onOpen={onOpenTask ?? (() => undefined)}
+              onOpen={handleOpen}
             />
           ))}
         </div>
